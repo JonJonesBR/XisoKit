@@ -152,6 +152,7 @@
     <string name="need_folder">Choose the folder first.</string>
     <string name="need_image">Open an image first.</string>
     <string name="need_other_output">Choose a different file: the source image cannot be overwritten.</string>
+    <string name="already_working">A task is already running. Wait for it to finish or cancel it first.</string>
     <string name="problem_not_xbox">This is not an Xbox image: it has no XDVDFS file system. A regular PC ISO (ISO 9660) does not work.</string>
     <string name="problem_corrupt">The image is damaged or truncated (in %1$s).</string>
     <string name="problem_duplicate">%1$s and %2$s have the same name for the Xbox, which ignores upper and lower case.</string>

@@ -92,6 +92,10 @@ private class UserCancel(val text: String) : CancellationException(text)
 /** Erro de uso (por exemplo, nada escolhido), com o texto já traduzido. */
 private class UserError(val text: String) : Exception(text)
 
+/** Resultado da conferência automática depois de gravar a imagem. */
+private enum class CheckStatus { OK, MISMATCH, FAILED }
+private data class CheckResult(val status: CheckStatus, val text: String)
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val storage = SafStorage(app.contentResolver)
@@ -159,7 +163,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val name = storage.displayName(output) ?: "image.iso"
         writeImage(plan, output, str(R.string.job_creating, name))
         val check = verifyWritten(output, plan)
-        message(str(R.string.msg_xiso_created, name, formatBytes(plan.imageSize), check), isError = false)
+        message(
+            str(R.string.msg_xiso_created, name, formatBytes(plan.imageSize), check.text),
+            isError = check.status != CheckStatus.OK,
+        )
     }
 
     // ---------------------------------------------------------------- imagem
@@ -212,7 +219,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val name = storage.displayName(output) ?: "image.iso"
             writeImage(plan, output, str(R.string.job_generating, name))
             val check = verifyWritten(output, plan)
-            message(str(R.string.msg_xiso_optimized, name, formatBytes(plan.imageSize), check), isError = false)
+            message(
+                str(R.string.msg_xiso_optimized, name, formatBytes(plan.imageSize), check.text),
+                isError = check.status != CheckStatus.OK,
+            )
         }
     }
 
@@ -340,7 +350,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- apoio
 
     private fun runTask(busy: String, block: suspend () -> Unit) {
-        if (_state.value.working) return
+        if (_state.value.working) {
+            message(str(R.string.already_working), isError = true)
+            return
+        }
         cancelRequested = false
         _state.update { it.copy(busyText = busy, message = null) }
         viewModelScope.launch(Dispatchers.IO) {
@@ -396,19 +409,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         log(str(R.string.log_done, title, formatDuration(SystemClock.elapsedRealtime() - started)))
     }
 
-    private fun verifyWritten(uri: Uri, plan: XisoPlan): String = try {
+    private fun verifyWritten(uri: Uri, plan: XisoPlan): CheckResult {
         _state.update { it.copy(job = null, busyText = str(R.string.busy_checking_output)) }
-        storage.openImage(uri).use { src ->
-            val img = XisoImage.open(src)
-            // Confere nome, tamanho e se cada arquivo cabe na imagem, não só a quantidade.
-            val bad = plan.mismatches(img)
-            if (bad.isEmpty()) plural(R.plurals.check_ok, plan.fileCount, plan.fileCount)
-            else plural(R.plurals.check_mismatch, plan.fileCount, bad.size, plan.fileCount)
+        return try {
+            storage.openImage(uri).use { src ->
+                val img = XisoImage.open(src)
+                // Confere nome, tamanho e se cada arquivo cabe na imagem, não só a quantidade.
+                val bad = plan.mismatches(img) { cancelRequested }
+                if (bad.isEmpty()) {
+                    CheckResult(CheckStatus.OK, plural(R.plurals.check_ok, plan.fileCount, plan.fileCount))
+                } else {
+                    CheckResult(CheckStatus.MISMATCH, plural(R.plurals.check_mismatch, plan.fileCount, bad.size, plan.fileCount))
+                }
+            }
+        } catch (e: CancellationException) {
+            // Deixa o cancelamento chegar ao runTask; não pode cair no catch (Exception) abaixo.
+            throw e
+        } catch (e: Exception) {
+            CheckResult(CheckStatus.FAILED, str(R.string.check_failed, res.errorText(e)))
         }
-    } catch (e: CancellationException) {
-        str(R.string.op_cancelled)
-    } catch (e: Exception) {
-        str(R.string.check_failed, res.errorText(e))
     }
 
     private fun analyzeXbe(input: InputStream, isCancelled: () -> Boolean = { false }): XbeReport {

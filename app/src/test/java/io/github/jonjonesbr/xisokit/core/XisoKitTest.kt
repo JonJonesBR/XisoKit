@@ -195,7 +195,8 @@ class XisoKitTest {
     }
 
     @Test
-    fun mismatchesFindWrongFile() {        val root = XisoNode.directory("")
+    fun mismatchesFindWrongFile() {
+        val root = XisoNode.directory("")
         root.children.add(XisoNode.file("a.bin", 10) { ByteArrayInputStream(ByteArray(10)) })
         val plan = XisoWriter.plan(root)
         val other = XisoImage.open(MemorySource(build(sampleTree())))

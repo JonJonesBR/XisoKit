@@ -164,6 +164,7 @@
     <string name="need_folder">Escolha a pasta primeiro.</string>
     <string name="need_image">Abra uma imagem primeiro.</string>
     <string name="need_other_output">Escolha outro arquivo: a imagem de origem não pode ser sobrescrita.</string>
+    <string name="already_working">Já há uma tarefa em andamento. Aguarde terminar ou cancele a atual.</string>
     <string name="problem_not_xbox">Não é uma imagem de Xbox: não há sistema de arquivos XDVDFS. Uma ISO comum (ISO 9660) de PC não serve.</string>
     <string name="problem_corrupt">A imagem está danificada ou truncada (em %1$s).</string>
     <string name="problem_duplicate">%1$s e %2$s têm o mesmo nome para o Xbox, que não diferencia maiúsculas.</string>

@@ -46,7 +46,7 @@ class XisoPlan internal constructor(
     }
 
     /** Compara a imagem recém-gravada com o plano e devolve os caminhos errados. */
-    fun mismatches(image: XisoImage): List<String> {
+    fun mismatches(image: XisoImage, isCancelled: () -> Boolean = { false }): List<String> {
         val expected = expectedFiles()
         val bad = LinkedHashSet<String>()
         val seen = HashSet<String>()
@@ -63,7 +63,7 @@ class XisoPlan internal constructor(
             }
         }
 
-        rec(image.readTree())
+        rec(image.readTree(isCancelled))
         for (path in expected.keys) if (path !in seen) bad.add(path)
         return bad.toList()
     }
