@@ -13,3 +13,6 @@ captures/
 signing/
 keystore*.txt
 .git-credentials
+
+# Estado local do Command Code (preferências e sessões do agente)
+.commandcode/
