@@ -16,6 +16,8 @@ android {
         versionCode = 8
         versionName = "1.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Um teste preso falha em dois minutos, com a pilha de onde parou, em vez de travar o CI.
+        testInstrumentationRunnerArguments["timeout_msec"] = "120000"
     }
 
     // A chave de assinatura NUNCA fica no repositório. No GitHub ela vem dos Secrets;
