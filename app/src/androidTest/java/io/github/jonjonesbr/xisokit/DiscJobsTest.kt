@@ -259,6 +259,24 @@ class DiscJobsTest {
     }
 
     @Test
+    fun folderThatCannotBeListedIsUsedButNeverDeleted() {
+        createImage("saida.iso")
+        openImage(disk.uri("saida.iso"))
+        disk.file("destino").mkdirs()
+        disk.unlistable = "saida"
+        await { jobs.extractImage(disk.treeOf("destino")) }
+        assertMessage(isError = false, "saida")
+        assertSameTree(disk.file("jogo"), disk.file("destino/saida"))
+
+        // Quando falha, a pasta fica: o app não sabe o que havia nela.
+        disk.file("destino/saida").deleteRecursively()
+        free = 1000
+        await { jobs.extractImage(disk.treeOf("destino")) }
+        assertMessage(isError = true)
+        assertTrue(disk.file("destino/saida").exists())
+    }
+
+    @Test
     fun extractionWithoutSpaceLeavesNothingBehind() {
         createImage()
         openImage(disk.uri("jogo.iso"))

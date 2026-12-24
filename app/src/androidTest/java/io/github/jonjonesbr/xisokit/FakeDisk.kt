@@ -33,6 +33,9 @@ class FakeDisk(context: Context) : DocumentsProvider() {
     /** Criar uma pasta que já existe devolve a que está lá, em vez de criar outra com nome novo. */
     var reusesFolders = false
 
+    /** Nome de uma pasta cujo conteúdo o provedor não consegue listar. */
+    var unlistable: String? = null
+
     /** Chamado antes de abrir cada arquivo; os testes usam para segurar uma tarefa no meio. */
     var beforeOpen: (name: String) -> Unit = {}
 
@@ -91,8 +94,11 @@ class FakeDisk(context: Context) : DocumentsProvider() {
         return MatrixCursor(COLUMNS).apply { addFile(documentId, file) }
     }
 
-    override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor =
-        MatrixCursor(COLUMNS).apply { fileOf(parentDocumentId).listFiles().orEmpty().sorted().forEach { addFile(idOf(it), it) } }
+    override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor {
+        val folder = fileOf(parentDocumentId)
+        if (folder.name == unlistable) throw FileNotFoundException("Não lista")
+        return MatrixCursor(COLUMNS).apply { folder.listFiles().orEmpty().sorted().forEach { addFile(idOf(it), it) } }
+    }
 
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
         beforeOpen(fileOf(documentId).name)
