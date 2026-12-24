@@ -3,7 +3,6 @@ package io.github.jonjonesbr.xisokit
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.core.app.ActivityScenario
@@ -104,7 +103,7 @@ class ReadmeShotsTest {
             settings,
             CoroutineScope(SupervisorJob() + Dispatchers.Default),
         )
-        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        var scenario = ActivityScenario.launch(MainActivity::class.java)
         fun run(what: () -> Unit) {
             scenario.onActivity { what() }
             rule.waitUntil(60_000) { !app.jobs.state.value.working }
@@ -121,9 +120,13 @@ class ReadmeShotsTest {
             run { app.jobs.selectFolder(disk.treeOf("Nova Racer")) }
             scenario.onActivity { app.jobs.dismissMessage() }
 
-            for ((tag, ready) in listOf("pt-BR" to "Criar XISO", "en" to "Create XISO", "es" to "Crear XISO")) {
+            for ((tag, subtitle) in listOf("pt-BR" to "Imagens de disco do Xbox", "en" to "Xbox disc images", "es" to "Imágenes de disco de Xbox")) {
                 scenario.onActivity { AppLanguage.set(it, tag) }
-                rule.waitUntil(20_000) { rule.onAllNodes(hasText(ready)).fetchSemanticsNodes().isNotEmpty() }
+                Screen.waitForText(subtitle)
+                // Uma tela nova para cada idioma, em vez da que foi recriada pela troca.
+                scenario.close()
+                scenario = ActivityScenario.launch(MainActivity::class.java)
+                Screen.waitForText(subtitle)
                 rule.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
                 shoot("pasta-$tag")
                 rule.onNode(hasScrollToNodeAction()).performScrollToIndex(1)

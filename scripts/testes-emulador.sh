@@ -6,6 +6,9 @@ mkdir -p "$OUT"
 
 # O aviso "não está respondendo" do lançador do emulador pode cobrir a tela testada.
 adb shell settings put global hide_error_dialogs 1
+# O sistema só relê esse ajuste quando a configuração da tela muda: mexe na letra e volta.
+adb shell settings put system font_scale 1.05; sleep 2
+adb shell settings put system font_scale 1.0; sleep 2
 
 timeout 14m ./gradlew --no-daemon :app:connectedDebugAndroidTest
 resultado=$?
