@@ -1,12 +1,14 @@
 package io.github.jonjonesbr.xisokit
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.res.Resources
 import android.net.Uri
 import android.os.SystemClock
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import io.github.jonjonesbr.xisokit.core.ImageLayout
+import io.github.jonjonesbr.xisokit.core.ImageSource
 import io.github.jonjonesbr.xisokit.core.Problem
 import io.github.jonjonesbr.xisokit.core.ProblemKind
 import io.github.jonjonesbr.xisokit.core.Takedawn
@@ -14,8 +16,10 @@ import io.github.jonjonesbr.xisokit.core.XbeInfo
 import io.github.jonjonesbr.xisokit.core.XisoEntry
 import io.github.jonjonesbr.xisokit.core.XisoException
 import io.github.jonjonesbr.xisokit.core.XisoImage
+import io.github.jonjonesbr.xisokit.core.XisoNode
 import io.github.jonjonesbr.xisokit.core.XisoPlan
 import io.github.jonjonesbr.xisokit.core.XisoWriter
+import io.github.jonjonesbr.xisokit.core.crc32
 import io.github.jonjonesbr.xisokit.core.problem
 import io.github.jonjonesbr.xisokit.storage.FolderScan
 import io.github.jonjonesbr.xisokit.storage.Leftover
@@ -51,6 +55,8 @@ data class FolderInfo(
     val warnings: List<Problem>,
     val errors: List<Problem>,
     val skippedHidden: Int,
+    /** Subpasta onde está o jogo, quando a pasta escolhida foi a de fora. */
+    val gameFolder: String?,
 )
 
 data class ImageInfo(
@@ -64,6 +70,9 @@ data class ImageInfo(
     val xbe: XbeReport?,
     val entries: List<XisoEntry>,
     val incomplete: Problem?,
+    /** Por que a imagem não pode virar XISO, se não puder. */
+    val convertErrors: List<Problem>,
+    val isXbox360: Boolean,
 ) {
     val isFullDisc: Boolean get() = layout != ImageLayout.XISO
 }
@@ -78,7 +87,8 @@ data class JobState(
     val percent: Int get() = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0
 }
 
-data class UserMessage(val text: String, val isError: Boolean)
+/** O report é a versão completa, para copiar, quando o texto da tela é só um resumo. */
+data class UserMessage(val text: String, val isError: Boolean, val report: String? = null)
 
 data class UiState(
     val folder: FolderInfo? = null,
@@ -88,6 +98,7 @@ data class UiState(
     val message: UserMessage? = null,
     val log: List<String> = emptyList(),
     val leftover: Leftover? = null,
+    val fullCheck: Boolean = false,
 ) {
     val working: Boolean get() = busyText != null || job != null
 }
@@ -107,10 +118,11 @@ class DiscJobs(
     private val context: Context,
     private val storage: SafStorage,
     private val leftovers: Leftovers,
+    private val settings: SharedPreferences,
     private val scope: CoroutineScope,
     private val onLongTask: () -> Unit = {},
 ) {
-    private val _state = MutableStateFlow(UiState())
+    private val _state = MutableStateFlow(UiState(fullCheck = settings.getBoolean(FULL_CHECK, false)))
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     @Volatile
@@ -165,6 +177,12 @@ class DiscJobs(
         storage.keepAccess(uri, write = true)
     }
 
+    /** Reler a imagem inteira depois de gravar. A escolha vale para as próximas vezes. */
+    fun setFullCheck(on: Boolean) {
+        settings.edit().putBoolean(FULL_CHECK, on).apply()
+        _state.update { it.copy(fullCheck = on) }
+    }
+
     fun cancel() {
         cancelRequested = true
     }
@@ -175,6 +193,22 @@ class DiscJobs(
 
     fun selectFolder(uri: Uri) = runTask(str(R.string.busy_reading_folder)) {
         val scan = storage.scanFolder(uri) { cancelRequested }
+        val (files, _, bytes) = scan.root.totals()
+        showFolder(scan)
+        folderUri = uri
+        storage.keepAccess(uri, write = false)
+        releaseUnusedAccess()
+        log(plural(R.plurals.log_folder, files, scan.name, files, formatBytes(bytes)))
+    }
+
+    /** Troca a pasta escolhida pela subpasta onde o jogo está. */
+    fun useGameFolder() = runTask(str(R.string.busy_checking_xbe)) {
+        val scan = folderScan ?: throw UserError(str(R.string.need_folder))
+        val (path, node) = scan.root.findGameFolder() ?: return@runTask
+        showFolder(FolderScan(path.substringAfterLast('/'), node, scan.skippedHidden, scan.sources))
+    }
+
+    private fun showFolder(scan: FolderScan) {
         var estimated: Long? = null
         var warnings = emptyList<Problem>()
         var errors = emptyList<Problem>()
@@ -188,25 +222,28 @@ class DiscJobs(
             errors = e.problems
         }
         setBusy(str(R.string.busy_checking_xbe))
-        var xbe: XbeReport? = null
-        scan.xbeUri?.let { xbeUri ->
-            try {
-                xbe = analyzeXbe(storage.openInput(xbeUri)) { cancelRequested }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // O jogo continua utilizável; só não dá para mostrar o cabeçalho.
-                log(str(R.string.log_error, res.errorText(e).lineSequence().first()))
-            }
-        }
+        val xbe = scan.root.findFile(XisoNode.GAME_EXECUTABLE)?.open?.let { readXbe(it) }
+        val (files, dirs, bytes) = scan.root.totals()
         folderScan = scan
-        folderUri = uri
-        storage.keepAccess(uri, write = false)
-        releaseUnusedAccess()
         _state.update {
-            it.copy(folder = FolderInfo(scan.name, scan.files, scan.dirs, scan.bytes, estimated, xbe, warnings, errors, scan.skippedHidden))
+            it.copy(
+                folder = FolderInfo(
+                    scan.name, files, dirs, bytes, estimated, xbe, warnings, errors, scan.skippedHidden,
+                    scan.root.findGameFolder()?.first,
+                ),
+            )
         }
-        log(plural(R.plurals.log_folder, scan.files, scan.name, scan.files, formatBytes(scan.bytes)))
+    }
+
+    /** O jogo continua utilizável sem o cabeçalho; só não dá para mostrá-lo. */
+    private fun readXbe(open: () -> InputStream): XbeReport? = try {
+        val (info, sha) = XbeInfo.analyze(open()) { cancelRequested }
+        XbeReport(info, sha, Takedawn.evaluate(info, sha))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log(str(R.string.log_error, res.errorText(e).lineSequence().first()))
+        null
     }
 
     fun createFromFolder(output: Uri) = runTask(str(R.string.busy_preparing), isLong = true) {
@@ -215,8 +252,8 @@ class DiscJobs(
             storage.findOverwritten(scan.sources, output)?.let { throw UserError(str(R.string.need_output_outside, it.name)) }
             val plan = XisoWriter.plan(scan.root) { cancelRequested }
             val name = storage.displayName(output) ?: "image.iso"
-            writeImage(plan, output, name, str(R.string.job_creating, name), started)
-            report(R.string.msg_xiso_created, name, plan, verifyWritten(output, plan))
+            val crc = writeImage(plan, output, name, str(R.string.job_creating, name), started)
+            report(R.string.msg_xiso_created, name, plan, verifyWritten(output, name, plan, crc))
         }
     }
 
@@ -228,23 +265,16 @@ class DiscJobs(
             val root = img.readTree { cancelRequested }
             val all = XisoImage.flatten(root)
             val files = all.filter { !it.isDirectory }
-            val xbeEntry = XisoImage.findInRoot(root, "default.xbe")
+            val xbeEntry = XisoImage.findInRoot(root, XisoNode.GAME_EXECUTABLE)
             setBusy(str(R.string.busy_checking_xbe))
-            var xbe: XbeReport? = null
-            xbeEntry?.let { entry ->
-                try {
-                    xbe = analyzeXbe(img.openFile(entry)) { cancelRequested }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    log(str(R.string.log_error, res.errorText(e).lineSequence().first()))
-                }
-            }
-            val optimized = try {
+            val xbe = xbeEntry?.let { entry -> readXbe { img.openFile(entry) } }
+            var optimized: Long? = null
+            var errors = emptyList<Problem>()
+            try {
                 val node = img.toNode(root, isCancelled = { cancelRequested })
-                XisoWriter.plan(node, isCancelled = { cancelRequested }).imageSize
+                optimized = XisoWriter.plan(node, isCancelled = { cancelRequested }).imageSize
             } catch (e: XisoException) {
-                null
+                errors = e.problems
             }
             val incomplete = try {
                 img.requireComplete(all)
@@ -260,7 +290,7 @@ class DiscJobs(
                 it.copy(
                     image = ImageInfo(
                         name, src.length, img.layout, files.size, all.size - files.size,
-                        files.sumOf { f -> f.size }, optimized, xbe, all, incomplete,
+                        files.sumOf { f -> f.size }, optimized, xbe, all, incomplete, errors, XisoImage.isXbox360(root),
                     ),
                 )
             }
@@ -278,8 +308,8 @@ class DiscJobs(
                 img.requireComplete(XisoImage.flatten(root))
                 val plan = XisoWriter.plan(img.toNode(root, isCancelled = { cancelRequested }), isCancelled = { cancelRequested })
                 val name = storage.displayName(output) ?: "image.iso"
-                writeImage(plan, output, name, str(R.string.job_generating, name), started)
-                report(R.string.msg_xiso_optimized, name, plan, verifyWritten(output, plan))
+                val crc = writeImage(plan, output, name, str(R.string.job_generating, name), started)
+                report(R.string.msg_xiso_optimized, name, plan, verifyWritten(output, name, plan, crc))
             }
         }
     }
@@ -394,16 +424,21 @@ class DiscJobs(
                     problems.add(str(R.string.verify_read_error, entry.path, res.errorText(e)))
                 }
             }
+            val header = (storage.displayName(uri) ?: "image.iso") + " · " + formatBytes(src.length) + " · " + res.layoutText(img.layout)
             if (problems.isEmpty()) {
-                message(plural(R.plurals.verify_ok, files.size, files.size, formatBytes(total)), isError = false)
+                val text = plural(R.plurals.verify_ok, files.size, files.size, formatBytes(total))
+                message(text, isError = false, report = header + "\n" + text)
             } else {
-                val more = if (problems.size > 10) "\n" + str(R.string.and_more, problems.size - 10) else ""
-                message(plural(R.plurals.verify_problems, problems.size, problems.size) + "\n" + problems.take(10).joinToString("\n") + more, isError = true)
+                val title = plural(R.plurals.verify_problems, problems.size, problems.size)
+                message(title + "\n" + summary(problems, 10), isError = true, report = header + "\n" + title + "\n" + summary(problems, 5000))
             }
         }
     }
 
-    /** Lista de conteúdo como texto, para compartilhar. */
+    private fun summary(lines: List<String>, limit: Int): String =
+        lines.take(limit).joinToString("\n") + if (lines.size > limit) "\n" + str(R.string.and_more, lines.size - limit) else ""
+
+    /** Lista completa do conteúdo como texto, para compartilhar. Chame fora da thread da tela. */
     fun contentsAsText(): String {
         val image = _state.value.image ?: return ""
         val sb = StringBuilder()
@@ -416,7 +451,7 @@ class DiscJobs(
                 formatBytes(image.bytes),
             ),
         ).append("\n\n")
-        for (e in image.entries.take(20_000)) {
+        for (e in image.entries) {
             if (e.isDirectory) sb.append(e.path).append("/\n")
             else sb.append(e.path).append("  (").append(e.size).append(" bytes)\n")
         }
@@ -496,21 +531,23 @@ class DiscJobs(
         }
     }
 
-    private fun writeImage(plan: XisoPlan, output: Uri, name: String, title: String, started: () -> Unit) {
+    private fun writeImage(plan: XisoPlan, output: Uri, name: String, title: String, started: () -> Unit): Long {
         startJob(title, plan.dataBytes)
         val startedAt = SystemClock.elapsedRealtime()
         storage.requireSpace(output, plan.imageSize)
         leftovers.mark(Leftover(output, output, name, isFolder = false))
-        storage.openOutput(output).use { out ->
+        val crc = storage.openOutput(output).use { out ->
             started()
-            XisoWriter.write(plan, out) { done, total, path ->
+            val written = XisoWriter.write(plan, out) { done, total, path ->
                 progress(done, total, path)
                 !cancelRequested
             }
             showChecking()
             out.sync()
+            written
         }
         log(str(R.string.log_done, title, formatDuration(SystemClock.elapsedRealtime() - startedAt)))
+        return crc
     }
 
     private fun showChecking() = _state.update { it.copy(job = null, busyText = str(R.string.busy_checking_output)) }
@@ -520,7 +557,7 @@ class DiscJobs(
         isError = check.status == CheckStatus.MISMATCH || check.status == CheckStatus.FAILED,
     )
 
-    private fun verifyWritten(uri: Uri, plan: XisoPlan): CheckResult =
+    private fun verifyWritten(uri: Uri, name: String, plan: XisoPlan, crc: Long): CheckResult =
         try {
             storage.openImage(uri).use { src ->
                 val img = XisoImage.open(src)
@@ -529,7 +566,12 @@ class DiscJobs(
                 if (src.length != plan.imageSize) {
                     CheckResult(CheckStatus.MISMATCH, str(R.string.check_wrong_size, formatBytes(src.length), formatBytes(plan.imageSize)))
                 } else if (bad.isEmpty()) {
-                    CheckResult(CheckStatus.OK, plural(R.plurals.check_ok, plan.fileCount, plan.fileCount))
+                    val ok = plural(R.plurals.check_ok, plan.fileCount, plan.fileCount)
+                    when {
+                        !_state.value.fullCheck -> CheckResult(CheckStatus.OK, ok)
+                        sameChecksum(src, name, crc) -> CheckResult(CheckStatus.OK, ok + " " + str(R.string.check_full_ok))
+                        else -> CheckResult(CheckStatus.MISMATCH, str(R.string.check_full_bad))
+                    }
                 } else {
                     CheckResult(CheckStatus.MISMATCH, plural(R.plurals.check_mismatch, plan.fileCount, bad.size, plan.fileCount))
                 }
@@ -541,16 +583,21 @@ class DiscJobs(
             CheckResult(CheckStatus.FAILED, str(R.string.check_failed, res.errorText(e)))
         }
 
-    private fun analyzeXbe(input: InputStream, isCancelled: () -> Boolean = { false }): XbeReport {
-        val (info, sha) = XbeInfo.analyze(input, isCancelled)
-        return XbeReport(info, sha, Takedawn.evaluate(info, sha))
+    private fun sameChecksum(image: ImageSource, name: String, expected: Long): Boolean {
+        val total = image.length
+        startJob(str(R.string.job_full_check, name), total)
+        return image.crc32({ cancelRequested }) { done -> progress(done, total, "") } == expected
     }
 
-    private fun message(text: String, isError: Boolean) =
-        _state.update { it.copy(message = UserMessage(text, isError)) }
+    private fun message(text: String, isError: Boolean, report: String? = null) =
+        _state.update { it.copy(message = UserMessage(text, isError, report)) }
 
     private fun log(text: String) {
         val time = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date())
         _state.update { it.copy(log = (listOf("$time  $text") + it.log).take(40)) }
+    }
+
+    private companion object {
+        const val FULL_CHECK = "conferencia_completa"
     }
 }

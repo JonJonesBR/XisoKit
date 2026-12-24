@@ -15,6 +15,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun resolveLeftover(delete: Boolean) = jobs.resolveLeftover(delete)
     fun dismissMessage() = jobs.dismissMessage()
     fun selectFolder(uri: Uri) = jobs.selectFolder(uri)
+    fun useGameFolder() = jobs.useGameFolder()
+    fun setFullCheck(on: Boolean) = jobs.setFullCheck(on)
     fun createFromFolder(output: Uri) = jobs.createFromFolder(output)
     fun selectImage(uri: Uri) = jobs.selectImage(uri)
     fun convertImage(output: Uri) = jobs.convertImage(output)

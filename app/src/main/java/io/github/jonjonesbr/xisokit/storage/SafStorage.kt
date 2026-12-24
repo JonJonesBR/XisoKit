@@ -26,10 +26,6 @@ class SourceFile(val uri: Uri, val name: String, val size: Long)
 class FolderScan(
     val name: String,
     val root: XisoNode,
-    val files: Int,
-    val dirs: Int,
-    val bytes: Long,
-    val xbeUri: Uri?,
     val skippedHidden: Int,
     val sources: List<SourceFile>,
 )
@@ -44,10 +40,6 @@ class SafStorage(
         val rootId = DocumentsContract.getTreeDocumentId(treeUri)
         val name = displayName(DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId)) ?: "game"
         val root = XisoNode.directory("")
-        var files = 0
-        var dirs = 0
-        var bytes = 0L
-        var xbe: Uri? = null
         var hidden = 0
         val sources = ArrayList<SourceFile>()
 
@@ -78,7 +70,6 @@ class SafStorage(
                         val dir = XisoNode.directory(childName)
                         node.children.add(dir)
                         subdirs.add(id to dir)
-                        dirs++
                     } else {
                         val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
                         // Alguns provedores não informam o tamanho; sem ele o arquivo sairia vazio.
@@ -87,9 +78,6 @@ class SafStorage(
                         if (realSize < 0) throw XisoException(ProblemKind.UNKNOWN_SIZE, childName)
                         node.children.add(XisoNode.file(childName, realSize) { openInput(uri) })
                         sources.add(SourceFile(uri, childName, realSize))
-                        files++
-                        bytes += realSize
-                        if (depth == 0 && childName.equals("default.xbe", ignoreCase = true)) xbe = uri
                     }
                 }
             }
@@ -97,7 +85,7 @@ class SafStorage(
         }
 
         walk(rootId, root, 0)
-        return FolderScan(name, root, files, dirs, bytes, xbe, hidden, sources)
+        return FolderScan(name, root, hidden, sources)
     }
 
     fun openInput(uri: Uri): InputStream =

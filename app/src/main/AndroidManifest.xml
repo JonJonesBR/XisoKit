@@ -35,6 +35,9 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" />
                 <data android:mimeType="application/x-iso9660-image" />
+                <data android:mimeType="application/x-iso-image" />
+                <data android:mimeType="application/x-cd-image" />
+                <data android:mimeType="application/vnd.efi.iso" />
             </intent-filter>
             <!-- Alguns gerenciadores entregam .iso como binário genérico. O pathPattern
                  evita que o app apareça para qualquer arquivo sem tipo definido.
@@ -53,5 +56,16 @@
             android:name=".WorkService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- Entrega a lista de conteúdo, quando é grande, ao app escolhido no compartilhamento. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.listas"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/listas" />
+        </provider>
     </application>
 </manifest>
