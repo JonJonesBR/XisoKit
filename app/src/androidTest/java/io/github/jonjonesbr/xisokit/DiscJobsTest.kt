@@ -1,11 +1,13 @@
 package io.github.jonjonesbr.xisokit
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import io.github.jonjonesbr.xisokit.storage.Leftover
 import io.github.jonjonesbr.xisokit.storage.Leftovers
 import io.github.jonjonesbr.xisokit.storage.SafStorage
+import io.github.jonjonesbr.xisokit.ui.shareListIntent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,6 +29,7 @@ class DiscJobsTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val leftovers = Leftovers(context.getSharedPreferences("teste", Context.MODE_PRIVATE))
+    private val settings = context.getSharedPreferences("teste-ajustes", Context.MODE_PRIVATE)
     private lateinit var disk: FakeDisk
     private lateinit var jobs: DiscJobs
     private var free: Long? = Long.MAX_VALUE / 2
@@ -35,6 +38,7 @@ class DiscJobsTest {
     fun setUp() {
         disk = FakeDisk(context)
         leftovers.clear()
+        settings.edit().clear().commit()
         jobs = newJobs()
         val random = Random(7)
         fun put(path: String, size: Int) = disk.file("jogo/$path").apply { parentFile!!.mkdirs() }.writeBytes(random.nextBytes(size))
@@ -45,7 +49,7 @@ class DiscJobsTest {
     }
 
     private fun newJobs() =
-        DiscJobs(context, SafStorage(disk.resolver) { free }, leftovers, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        DiscJobs(context, SafStorage(disk.resolver) { free }, leftovers, settings, CoroutineScope(SupervisorJob() + Dispatchers.Default))
 
     private fun waitUntil(condition: () -> Boolean) {
         val end = System.currentTimeMillis() + 30_000
@@ -273,6 +277,75 @@ class DiscJobsTest {
         disk.file("saida").mkdirs()
         await { jobs.extractImage(disk.treeOf("saida")) }
         assertMessage(isError = true, "/a:b.dat", "a_b.dat")
+    }
+
+    @Test
+    fun fullCheckReadsEverythingBack() {
+        jobs.setFullCheck(true)
+        // A escolha vale para as próximas vezes.
+        jobs = newJobs()
+        assertTrue(jobs.state.value.fullCheck)
+        createImage()
+        assertMessage(isError = false, context.getString(R.string.check_full_ok))
+
+        // Um disco com defeito devolve um byte trocado: nomes e tamanhos continuam certos.
+        disk.beforeOpen = { name ->
+            val image = disk.file("ruim.iso")
+            if (name == "ruim.iso" && image.length() > 0) RandomAccessFile(image, "rw").use {
+                it.seek(image.length() - 0x10000 - 1000)
+                val byte = it.read()
+                it.seek(image.length() - 0x10000 - 1000)
+                it.write(byte xor 1)
+            }
+        }
+        await { jobs.createFromFolder(disk.newOutput("ruim.iso")) }
+        assertMessage(isError = true, context.getString(R.string.check_full_bad))
+    }
+
+    @Test
+    fun outerFolderSuggestsTheOneWithTheGame() {
+        disk.file("fora/dentro").mkdirs()
+        disk.file("jogo").copyRecursively(disk.file("fora/dentro/Meu Jogo"))
+        await { jobs.selectFolder(disk.treeOf("fora")) }
+        assertEquals("dentro/Meu Jogo", jobs.state.value.folder!!.gameFolder)
+        assertNull(jobs.state.value.folder!!.xbe)
+        await { jobs.useGameFolder() }
+        val folder = jobs.state.value.folder!!
+        assertEquals("Meu Jogo", folder.name)
+        assertEquals(4, folder.files)
+        assertNotNull(folder.xbe)
+        assertNull(folder.gameFolder)
+        await { jobs.createFromFolder(disk.newOutput("certo.iso")) }
+        openImage(disk.uri("certo.iso"))
+        assertTrue(jobs.state.value.image!!.entries.any { it.path == "/default.xbe" })
+    }
+
+    @Test
+    fun verificationReportListsEveryProblem() {
+        for (i in 0 until 30) disk.file("jogo/zz/arquivo_$i.dat").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(4000))
+        val image = createImage()
+        openImage(disk.uri("jogo.iso"))
+        RandomAccessFile(image, "rw").use { it.setLength(image.length() - 0x10000 - 80_000) }
+        await { jobs.verifyImage() }
+        val message = jobs.state.value.message!!
+        assertTrue(message.isError)
+        val lost = Regex("arquivo_\\d+\\.dat")
+        assertEquals(10, lost.findAll(message.text).count())
+        assertTrue("${message.report}", lost.findAll(message.report!!).count() > 10)
+    }
+
+    @Test
+    fun hugeListIsSharedAsAFile() {
+        val small = shareListIntent(context, "jogo.iso", "Assunto", "lista curta")
+        assertEquals("lista curta", small.getStringExtra(Intent.EXTRA_TEXT))
+
+        val text = "x".repeat(3_000_000)
+        val big = shareListIntent(context, "jogo.iso", "Assunto", text)
+        assertNull(big.getStringExtra(Intent.EXTRA_TEXT))
+        @Suppress("DEPRECATION")
+        val uri = big.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
+        assertEquals(text, context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() })
+        assertTrue(big.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
     }
 
     @Test

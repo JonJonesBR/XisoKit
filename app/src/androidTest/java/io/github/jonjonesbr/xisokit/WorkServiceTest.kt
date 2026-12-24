@@ -46,6 +46,7 @@ class WorkServiceTest {
             app,
             SafStorage(disk.resolver),
             Leftovers(app.getSharedPreferences("teste", Context.MODE_PRIVATE)),
+            app.getSharedPreferences("teste-ajustes", Context.MODE_PRIVATE),
             CoroutineScope(SupervisorJob() + Dispatchers.Default),
             onLongTask = { WorkService.start(app) },
         )

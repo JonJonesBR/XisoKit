@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.LocaleList
 import android.os.SystemClock
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -41,6 +43,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -50,15 +53,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,6 +86,7 @@ import io.github.jonjonesbr.xisokit.XbeReport
 import io.github.jonjonesbr.xisokit.core.Problem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.jonjonesbr.xisokit.core.Takedawn
 import io.github.jonjonesbr.xisokit.storage.Leftover
@@ -127,7 +140,9 @@ fun MainScreen(vm: MainViewModel) {
         }
     }
 
-    var showContents by remember { mutableStateOf(false) }
+    var showContents by rememberSaveable { mutableStateOf(false) }
+    var preparingList by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     Scaffold(
         topBar = {
@@ -166,6 +181,7 @@ fun MainScreen(vm: MainViewModel) {
                     folder = state.folder,
                     enabled = !working,
                     onPick = { pickFolder.launch(SafStorage.DOWNLOAD_URI) },
+                    onUseGameFolder = vm::useGameFolder,
                     onCreate = { name -> startLongTask { saveFromFolder.launch(name) } },
                 )
             }
@@ -180,8 +196,10 @@ fun MainScreen(vm: MainViewModel) {
                     onVerify = { startLongTask(vm::verifyImage) },
                 )
             }
+            item { FullCheckCard(state.fullCheck, enabled = !working, onChange = vm::setFullCheck) }
             item { TipsCard() }
             if (state.log.isNotEmpty()) item { LogCard(state.log) }
+            item { AboutButton() }
         }
     }
 
@@ -192,13 +210,19 @@ fun MainScreen(vm: MainViewModel) {
         ContentsDialog(
             image = image,
             onDismiss = { showContents = false },
+            sharing = preparingList,
             onShare = {
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, shareSubject)
-                    putExtra(Intent.EXTRA_TEXT, vm.contentsAsText())
+                preparingList = true
+                scope.launch {
+                    try {
+                        val send = withContext(Dispatchers.IO) {
+                            shareListIntent(context, image.name, shareSubject, vm.contentsAsText())
+                        }
+                        context.startActivity(Intent.createChooser(send, shareTitle))
+                    } finally {
+                        preparingList = false
+                    }
                 }
-                context.startActivity(Intent.createChooser(send, shareTitle))
             },
         )
     }
@@ -242,18 +266,31 @@ private fun setAppLanguage(context: Context, tag: String) {
 private fun SectionCard(title: String, subtitle: String, content: @Composable () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
             Text(subtitle, style = MaterialTheme.typography.bodyMedium)
             content()
         }
     }
 }
 
+/** A partir deste tamanho de letra, rótulo e valor ficam um embaixo do outro. */
+private const val LARGE_FONT = 1.3f
+
 @Composable
 private fun InfoRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth()) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(120.dp))
-        Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+    // Junta rótulo e valor, para o leitor de tela falar os dois de uma vez.
+    val modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
+    if (LocalDensity.current.fontScale >= LARGE_FONT) {
+        // Com letra grande, o valor ficaria espremido ao lado do rótulo.
+        Column(modifier) {
+            Text(label, style = MaterialTheme.typography.labelLarge)
+            Text(value, style = MaterialTheme.typography.bodyMedium)
+        }
+    } else {
+        Row(modifier) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(120.dp))
+            Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        }
     }
 }
 
@@ -267,7 +304,13 @@ private fun WideButton(text: String, enabled: Boolean, primary: Boolean = false,
 }
 
 @Composable
-private fun FolderCard(folder: FolderInfo?, enabled: Boolean, onPick: () -> Unit, onCreate: (String) -> Unit) {
+private fun FolderCard(
+    folder: FolderInfo?,
+    enabled: Boolean,
+    onPick: () -> Unit,
+    onUseGameFolder: () -> Unit,
+    onCreate: (String) -> Unit,
+) {
     SectionCard(stringResource(R.string.folder_title), stringResource(R.string.folder_subtitle)) {
         if (folder != null) {
             InfoRow(stringResource(R.string.label_folder), folder.name)
@@ -288,8 +331,19 @@ private fun FolderCard(folder: FolderInfo?, enabled: Boolean, onPick: () -> Unit
             }
             if (folder.errors.isNotEmpty()) ProblemsText(folder.errors, isError = true)
             if (folder.warnings.isNotEmpty()) ProblemsText(folder.warnings, isError = false)
-            if (folder.xbe != null) XbeBlock(folder.xbe)
-            else ErrorText(stringResource(R.string.no_xbe_folder))
+            when {
+                folder.xbe != null -> XbeBlock(folder.xbe)
+                folder.gameFolder != null -> {
+                    ErrorText(stringResource(R.string.wrong_folder, folder.gameFolder))
+                    WideButton(
+                        stringResource(R.string.use_subfolder, folder.gameFolder.substringAfterLast('/')),
+                        enabled,
+                        primary = true,
+                        onClick = onUseGameFolder,
+                    )
+                }
+                else -> ErrorText(stringResource(R.string.no_xbe_folder))
+            }
         }
         WideButton(
             stringResource(if (folder == null) R.string.choose_folder else R.string.change_folder),
@@ -298,7 +352,7 @@ private fun FolderCard(folder: FolderInfo?, enabled: Boolean, onPick: () -> Unit
             onClick = onPick,
         )
         if (folder != null) {
-            WideButton(stringResource(R.string.create_xiso), enabled && folder.errors.isEmpty(), primary = true) {
+            WideButton(stringResource(R.string.create_xiso), enabled && folder.errors.isEmpty(), primary = folder.gameFolder == null) {
                 onCreate(safeFileName(folder.name) + ".iso")
             }
         }
@@ -337,7 +391,9 @@ private fun ImageCard(
                 else stringResource(R.string.approx_size, formatBytes(opt))
                 InfoRow(stringResource(R.string.label_as_xiso), text)
             }
+            if (image.convertErrors.isNotEmpty()) ProblemsText(image.convertErrors, isError = true)
             if (image.xbe != null) XbeBlock(image.xbe)
+            else if (image.isXbox360) ErrorText(stringResource(R.string.xbox360_image))
             else ErrorText(stringResource(R.string.no_xbe_image))
         }
         WideButton(
@@ -362,7 +418,6 @@ private fun ImageCard(
 
 @Composable
 private fun XbeBlock(report: XbeReport) {
-    val context = LocalContext.current
     val res = LocalResources.current
     val colors = MaterialTheme.colorScheme
     val info = report.info
@@ -390,18 +445,24 @@ private fun XbeBlock(report: XbeReport) {
             SelectionContainer {
                 Text(report.sha256, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
             }
-            TextButton(onClick = {
-                // Retorno imediato: no Android 13+ o sistema mostra a confirmação de cópia.
-                context.getSystemService(ClipboardManager::class.java)
-                    ?.setPrimaryClip(ClipData.newPlainText("SHA-256", report.sha256))
-            }) {
-                Text(stringResource(R.string.copy_sha))
-            }
+            CopyButton(stringResource(R.string.copy_sha), "SHA-256", report.sha256)
             if (isBurnout3) {
                 HorizontalDivider()
                 Text(stringResource(R.string.takedawn_prefix, res.takedawnText(report.status)), style = MaterialTheme.typography.bodyMedium)
             }
         }
+    }
+}
+
+/** No Android 13 ou mais novo, o próprio sistema confirma a cópia na tela. */
+@Composable
+private fun CopyButton(text: String, label: String, content: String) {
+    val context = LocalContext.current
+    TextButton(onClick = {
+        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(label, content))
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
+    }) {
+        Text(text)
     }
 }
 
@@ -413,7 +474,7 @@ private fun ErrorText(text: String) {
 @Composable
 private fun ProblemsText(problems: List<Problem>, isError: Boolean) {
     val res = LocalResources.current
-    var expanded by remember { mutableStateOf(isError) }
+    var expanded by rememberSaveable { mutableStateOf(isError) }
     Column {
         if (isError) ErrorText(stringResource(R.string.cannot_build))
         else Text(pluralStringResource(R.plurals.warnings_count, problems.size, problems.size), style = MaterialTheme.typography.bodySmall)
@@ -435,6 +496,7 @@ private fun ProblemsText(problems: List<Problem>, isError: Boolean) {
 @Composable
 private fun JobCard(job: JobState, onCancel: () -> Unit) {
     val fraction = if (job.total > 0) (job.done.toFloat() / job.total).coerceIn(0f, 1f) else 0f
+    val title = job.title
     val elapsed = (SystemClock.elapsedRealtime() - job.startedAt).coerceAtLeast(1L)
     val speed = job.done * 1000 / elapsed
     val eta = if (speed > 0) (job.total - job.done) * 1000 / speed else -1L
@@ -444,8 +506,11 @@ private fun JobCard(job: JobState, onCancel: () -> Unit) {
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(job.title, style = MaterialTheme.typography.titleMedium)
-            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-            Text(stringResource(R.string.job_progress, (fraction * 100).toInt(), formatBytes(job.done), formatBytes(job.total)))
+            LinearProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = title },
+            )
+            Text(stringResource(R.string.job_progress, job.percent, formatBytes(job.done), formatBytes(job.total)))
             Text(
                 stringResource(R.string.job_speed, formatBytes(speed), formatDuration(eta)),
                 style = MaterialTheme.typography.bodySmall,
@@ -462,7 +527,10 @@ private fun JobCard(job: JobState, onCancel: () -> Unit) {
 @Composable
 private fun BusyCard(text: String, onCancel: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
             Spacer(Modifier.width(16.dp))
             Text(text, modifier = Modifier.weight(1f))
@@ -497,10 +565,44 @@ private fun MessageCard(message: UserMessage, onDismiss: () -> Unit) {
             containerColor = if (message.isError) colors.errorContainer else colors.tertiaryContainer,
         ),
     ) {
-        Column(Modifier.padding(16.dp)) {
+        // O leitor de tela anuncia o resultado assim que ele aparece.
+        Column(Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
             SelectionContainer { Text(message.text) }
-            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.ok)) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                message.report?.let { CopyButton(stringResource(R.string.copy_report), "XisoKit", it) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) }
+            }
         }
+    }
+}
+
+@Composable
+private fun FullCheckCard(on: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            // A linha inteira liga e desliga, e o leitor de tela a trata como uma chave só.
+            Modifier.toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = onChange).padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.options_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.options_subtitle), style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(checked = on, onCheckedChange = null, enabled = enabled)
+        }
+    }
+}
+
+@Composable
+private fun AboutButton() {
+    val context = LocalContext.current
+    val links = LocalUriHandler.current
+    val version = remember {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+    }
+    TextButton(onClick = { links.openUri("https://github.com/JonJonesBR/XisoKit") }, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.about, version))
     }
 }
 
@@ -521,8 +623,8 @@ private fun LogCard(log: List<String>) {
 }
 
 @Composable
-private fun ContentsDialog(image: ImageInfo, onDismiss: () -> Unit, onShare: () -> Unit) {
-    var query by remember { mutableStateOf("") }
+private fun ContentsDialog(image: ImageInfo, sharing: Boolean, onDismiss: () -> Unit, onShare: () -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
     var filtered by remember(image) { mutableStateOf(image.entries) }
     LaunchedEffect(query, image) {
         // Espera o usuário parar de digitar: filtrar milhares de nomes não pode travar a tela.
@@ -561,7 +663,7 @@ private fun ContentsDialog(image: ImageInfo, onDismiss: () -> Unit, onShare: () 
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onShare) { Text(stringResource(R.string.share_list)) }
+                    TextButton(onClick = onShare, enabled = !sharing) { Text(stringResource(R.string.share_list)) }
                     TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
                 }
             }

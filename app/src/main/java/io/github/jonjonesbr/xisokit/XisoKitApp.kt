@@ -24,6 +24,7 @@ class XisoKitApp : Application() {
             context = this,
             storage = SafStorage(contentResolver),
             leftovers = Leftovers(getSharedPreferences("gravacao", Context.MODE_PRIVATE)),
+            settings = getSharedPreferences("ajustes", Context.MODE_PRIVATE),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
             onLongTask = { WorkService.start(this) },
         )

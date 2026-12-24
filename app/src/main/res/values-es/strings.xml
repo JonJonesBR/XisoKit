@@ -26,6 +26,8 @@
         <item quantity="other">%1$d elementos ocultos omitidos.</item>
     </plurals>
     <string name="no_xbe_folder">No hay default.xbe en esta carpeta. Elige la carpeta que lo contiene (la raíz del juego).</string>
+    <string name="wrong_folder">El default.xbe está en la subcarpeta “%1$s”. Es la que debe convertirse en la XISO.</string>
+    <string name="use_subfolder">Usar la carpeta “%1$s”</string>
     <string name="choose_folder">Elegir carpeta</string>
     <string name="change_folder">Cambiar carpeta</string>
     <string name="create_xiso">Crear XISO</string>
@@ -37,6 +39,7 @@
     <string name="label_as_xiso">Como XISO</string>
     <string name="as_xiso_with_saving">≈ %1$s (ahorra %2$s)</string>
     <string name="no_xbe_image">No hay default.xbe en la raíz de esta imagen.</string>
+    <string name="xbox360_image">Este es un juego de Xbox 360 (tiene default.xex). Puedes ver y extraer los archivos, pero no funciona en la Xbox original.</string>
     <string name="open_image">Abrir imagen</string>
     <string name="change_image">Cambiar imagen</string>
     <string name="view_contents">Ver contenido</string>
@@ -51,6 +54,7 @@
     <string name="label_version">Versión</string>
     <string name="label_disc">Disco</string>
     <string name="xbe_invalid">El default.xbe no parece un ejecutable válido de Xbox.</string>
+    <string name="copied">Copiado.</string>
     <string name="copy_sha">Copiar SHA-256</string>
     <string name="takedawn_prefix">Takedawn: %1$s</string>
     <string name="takedawn_compatible">compatible. Es el Burnout 3 NTSC-U original.</string>
@@ -91,14 +95,18 @@
     <string name="leftover_deleted">“%1$s” se borró.</string>
     <string name="leftover_not_deleted">No se pudo borrar “%1$s”. Bórralo con el gestor de archivos.</string>
     <string name="cancel">Cancelar</string>
+    <string name="copy_report">Copiar informe</string>
     <string name="ok">OK</string>
     <string name="close">Cerrar</string>
+    <string name="options_title">Comprobación completa</string>
+    <string name="options_subtitle">Después de grabar, vuelve a leer toda la XISO y la compara con lo escrito. Tarda más. Vale la pena en tarjetas y memorias USB antiguas.</string>
     <string name="tips_title">Consejos</string>
     <string name="tips_subtitle">Para que todo funcione bien:</string>
     <string name="tip_any_game">Funciona con cualquier juego de Xbox original. El panel del default.xbe muestra el nombre, la región y el Title ID del juego.</string>
     <string name="tip_folder">Elige la carpeta del juego (donde está el default.xbe), no toda la carpeta Download: Android no permite seleccionarla.</string>
     <string name="tip_plain_iso">Una ISO común (ISO 9660) de PC no sirve para Xbox. Usa esta app para generar la XISO.</string>
     <string name="tip_takedawn">En Burnout 3, el panel también indica si la copia sirve para el port Takedawn (solo la versión estadounidense original).</string>
+    <string name="about">XisoKit %1$s · Ver en GitHub</string>
     <string name="log_title">Historial</string>
     <string name="log_subtitle">Últimas operaciones de esta sesión.</string>
     <plurals name="contents_title">
@@ -122,6 +130,7 @@
     <string name="job_creating">Creando %1$s</string>
     <string name="job_generating">Generando %1$s</string>
     <string name="job_extracting">Extrayendo %1$s</string>
+    <string name="job_full_check">Comprobando el contenido de %1$s</string>
     <string name="job_verifying">Verificando la imagen</string>
     <string name="msg_xiso_created">XISO creada: %1$s (%2$s). %3$s</string>
     <string name="msg_xiso_optimized">XISO optimizada creada: %1$s (%2$s). %3$s</string>
@@ -137,6 +146,8 @@
     </plurals>
     <string name="check_wrong_size">Atención: la imagen quedó con %1$s, pero debería tener %2$s. Vuelve a crearla.</string>
     <string name="check_cancelled">No se comprobó, porque cancelaste la comprobación.</string>
+    <string name="check_full_ok">Todo el contenido se volvió a leer y es igual a lo que se grabó.</string>
+    <string name="check_full_bad">Atención: el contenido leído es diferente de lo que se grabó. No uses esta imagen. Vuelve a crearla, mejor en otro lugar.</string>
     <string name="check_failed">No se pudo comprobar la imagen: %1$s</string>
     <plurals name="msg_extracted">
         <item quantity="one">Extraído en la carpeta “%1$s”: %2$d archivo (%3$s).</item>

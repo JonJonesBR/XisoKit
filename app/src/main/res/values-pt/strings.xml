@@ -26,6 +26,8 @@
         <item quantity="other">%1$d itens ocultos ignorados.</item>
     </plurals>
     <string name="no_xbe_folder">Não há default.xbe nesta pasta. Escolha a pasta onde ele está (a raiz do jogo).</string>
+    <string name="wrong_folder">O default.xbe está na subpasta “%1$s”. É ela que deve virar a XISO.</string>
+    <string name="use_subfolder">Usar a pasta “%1$s”</string>
     <string name="choose_folder">Escolher pasta</string>
     <string name="change_folder">Trocar pasta</string>
     <string name="create_xiso">Criar XISO</string>
@@ -37,6 +39,7 @@
     <string name="label_as_xiso">Como XISO</string>
     <string name="as_xiso_with_saving">≈ %1$s (economiza %2$s)</string>
     <string name="no_xbe_image">Não há default.xbe na raiz desta imagem.</string>
+    <string name="xbox360_image">Este é um jogo de Xbox 360 (tem default.xex). Dá para ver e extrair os arquivos, mas ele não roda no Xbox original.</string>
     <string name="open_image">Abrir imagem</string>
     <string name="change_image">Trocar imagem</string>
     <string name="view_contents">Ver conteúdo</string>
@@ -51,6 +54,7 @@
     <string name="label_version">Versão</string>
     <string name="label_disc">Disco</string>
     <string name="xbe_invalid">O default.xbe não parece um executável válido do Xbox.</string>
+    <string name="copied">Copiado.</string>
     <string name="copy_sha">Copiar SHA-256</string>
     <string name="takedawn_prefix">Takedawn: %1$s</string>
     <string name="takedawn_compatible">compatível. É o Burnout 3 NTSC-U original.</string>
@@ -91,14 +95,18 @@
     <string name="leftover_deleted">“%1$s” foi apagado.</string>
     <string name="leftover_not_deleted">Não foi possível apagar “%1$s”. Apague pelo gerenciador de arquivos.</string>
     <string name="cancel">Cancelar</string>
+    <string name="copy_report">Copiar relatório</string>
     <string name="ok">OK</string>
     <string name="close">Fechar</string>
+    <string name="options_title">Conferência completa</string>
+    <string name="options_subtitle">Depois de gravar, relê a XISO inteira e compara com o que foi escrito. Demora mais. Vale a pena em cartões e pendrives antigos.</string>
     <string name="tips_title">Dicas</string>
     <string name="tips_subtitle">Para tudo funcionar bem:</string>
     <string name="tip_any_game">Funciona com qualquer jogo do Xbox original. O quadro do default.xbe mostra nome, região e Title ID do jogo.</string>
     <string name="tip_folder">Escolha a pasta do jogo (onde fica o default.xbe), não a pasta Download inteira: o Android não permite selecioná-la.</string>
     <string name="tip_plain_iso">Uma ISO comum (ISO 9660) de PC não serve para o Xbox. Use este app para gerar a XISO.</string>
     <string name="tip_takedawn">No Burnout 3, o quadro também diz se a cópia serve para o port Takedawn (só a versão americana original).</string>
+    <string name="about">XisoKit %1$s · Ver no GitHub</string>
     <string name="log_title">Histórico</string>
     <string name="log_subtitle">Últimas operações desta sessão.</string>
     <plurals name="contents_title">
@@ -122,6 +130,7 @@
     <string name="job_creating">Criando %1$s</string>
     <string name="job_generating">Gerando %1$s</string>
     <string name="job_extracting">Extraindo %1$s</string>
+    <string name="job_full_check">Conferindo o conteúdo de %1$s</string>
     <string name="job_verifying">Verificando a imagem</string>
     <string name="msg_xiso_created">XISO criada: %1$s (%2$s). %3$s</string>
     <string name="msg_xiso_optimized">XISO otimizada criada: %1$s (%2$s). %3$s</string>
@@ -137,6 +146,8 @@
     </plurals>
     <string name="check_wrong_size">Atenção: a imagem ficou com %1$s, mas deveria ter %2$s. Grave de novo.</string>
     <string name="check_cancelled">Ela não foi conferida, porque você cancelou a conferência.</string>
+    <string name="check_full_ok">O conteúdo inteiro foi relido e está igual ao que foi gravado.</string>
+    <string name="check_full_bad">Atenção: o conteúdo relido está diferente do que foi gravado. Não use esta imagem. Grave de novo, de preferência em outro lugar.</string>
     <string name="check_failed">Não foi possível conferir a imagem: %1$s</string>
     <plurals name="msg_extracted">
         <item quantity="one">Extraído para a pasta “%1$s”: %2$d arquivo (%3$s).</item>

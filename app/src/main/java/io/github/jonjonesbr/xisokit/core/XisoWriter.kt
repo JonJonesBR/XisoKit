@@ -38,6 +38,28 @@ class XisoNode private constructor(
         return null
     }
 
+    /** Quantidade de arquivos, de pastas e de bytes, contando as subpastas. */
+    fun totals(): Totals {
+        var files = 0
+        var dirs = 0
+        var bytes = 0L
+        fun rec(node: XisoNode) {
+            for (child in node.children) {
+                if (child.isDirectory) {
+                    dirs++
+                    rec(child)
+                } else {
+                    files++
+                    bytes += child.size
+                }
+            }
+        }
+        rec(this)
+        return Totals(files, dirs, bytes)
+    }
+
+    data class Totals(val files: Int, val dirs: Int, val bytes: Long)
+
     companion object {
         const val GAME_EXECUTABLE = "default.xbe"
         fun directory(name: String) = XisoNode(name, true, 0, null)

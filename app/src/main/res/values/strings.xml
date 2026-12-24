@@ -24,6 +24,8 @@
         <item quantity="other">%1$d hidden items skipped.</item>
     </plurals>
     <string name="no_xbe_folder">There is no default.xbe in this folder. Pick the folder that contains it (the game’s root).</string>
+    <string name="wrong_folder">The default.xbe is in the subfolder “%1$s”. That is the one that should become the XISO.</string>
+    <string name="use_subfolder">Use the folder “%1$s”</string>
     <string name="choose_folder">Choose folder</string>
     <string name="change_folder">Change folder</string>
     <string name="create_xiso">Create XISO</string>
@@ -35,6 +37,7 @@
     <string name="label_as_xiso">As XISO</string>
     <string name="as_xiso_with_saving">≈ %1$s (saves %2$s)</string>
     <string name="no_xbe_image">There is no default.xbe in the root of this image.</string>
+    <string name="xbox360_image">This is an Xbox 360 game (it has default.xex). You can view and extract the files, but it does not run on the original Xbox.</string>
     <string name="open_image">Open image</string>
     <string name="change_image">Change image</string>
     <string name="view_contents">View contents</string>
@@ -49,6 +52,7 @@
     <string name="label_version">Version</string>
     <string name="label_disc">Disc</string>
     <string name="xbe_invalid">The default.xbe does not look like a valid Xbox executable.</string>
+    <string name="copied">Copied.</string>
     <string name="copy_sha">Copy SHA-256</string>
     <string name="takedawn_prefix">Takedawn: %1$s</string>
     <string name="takedawn_compatible">compatible. This is the original Burnout 3 NTSC-U.</string>
@@ -88,14 +92,18 @@
     <string name="leftover_deleted">“%1$s” was deleted.</string>
     <string name="leftover_not_deleted">Could not delete “%1$s”. Delete it in your file manager.</string>
     <string name="cancel">Cancel</string>
+    <string name="copy_report">Copy report</string>
     <string name="ok">OK</string>
     <string name="close">Close</string>
+    <string name="options_title">Full check</string>
+    <string name="options_subtitle">After writing, reads the whole XISO back and compares it with what was written. Takes longer. Worth it on old cards and USB drives.</string>
     <string name="tips_title">Tips</string>
     <string name="tips_subtitle">To get the best results:</string>
     <string name="tip_any_game">Works with any original Xbox game. The default.xbe panel shows the game’s name, region and Title ID.</string>
     <string name="tip_folder">Pick the game’s folder (where default.xbe is), not the whole Download folder: Android does not allow selecting it.</string>
     <string name="tip_plain_iso">A regular PC ISO (ISO 9660) does not work for the Xbox. Use this app to make the XISO.</string>
     <string name="tip_takedawn">For Burnout 3, the panel also tells whether the copy works with the Takedawn port (original US version only).</string>
+    <string name="about">XisoKit %1$s · View on GitHub</string>
     <string name="log_title">History</string>
     <string name="log_subtitle">Latest operations in this session.</string>
     <plurals name="contents_title">
@@ -117,6 +125,7 @@
     <string name="job_creating">Creating %1$s</string>
     <string name="job_generating">Generating %1$s</string>
     <string name="job_extracting">Extracting %1$s</string>
+    <string name="job_full_check">Checking the contents of %1$s</string>
     <string name="job_verifying">Verifying the image</string>
     <string name="msg_xiso_created">XISO created: %1$s (%2$s). %3$s</string>
     <string name="msg_xiso_optimized">Optimized XISO created: %1$s (%2$s). %3$s</string>
@@ -130,6 +139,8 @@
     </plurals>
     <string name="check_wrong_size">Warning: the image has %1$s but should have %2$s. Create it again.</string>
     <string name="check_cancelled">It was not checked, because you cancelled the check.</string>
+    <string name="check_full_ok">The whole contents were read back and match what was written.</string>
+    <string name="check_full_bad">Warning: the contents read back differ from what was written. Do not use this image. Create it again, preferably somewhere else.</string>
     <string name="check_failed">Could not check the image: %1$s</string>
     <plurals name="msg_extracted">
         <item quantity="one">Extracted to the folder “%1$s”: %2$d file (%3$s).</item>
