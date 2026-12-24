@@ -11,6 +11,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.jonjonesbr.xisokit.core.ImageLayout
 import io.github.jonjonesbr.xisokit.core.Xdvdfs
+import io.github.jonjonesbr.xisokit.core.XisoNode
+import io.github.jonjonesbr.xisokit.core.XisoWriter
 import io.github.jonjonesbr.xisokit.storage.Leftovers
 import io.github.jonjonesbr.xisokit.storage.SafStorage
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +22,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.io.RandomAccessFile
 
 /** Fotografa a tela nos três idiomas, com um jogo inventado. As imagens dos READMEs saem daqui. */
@@ -44,6 +48,49 @@ class ReadmeShotsTest {
         return bytes
     }
 
+    /**
+     * Imagem completa do disco com o mesmo conteúdo da pasta. Os trechos zerados viram buracos no
+     * arquivo, então os 7 GB não ocupam espaço no emulador.
+     */
+    private fun writeFullDisc(file: File) {
+        val root = XisoNode.directory("")
+        root.children.add(XisoNode.file("default.xbe", fakeExecutable().size.toLong()) { fakeExecutable().inputStream() })
+        val media = XisoNode.directory("media").also { root.children.add(it) }
+        for (i in 1..240) media.children.add(XisoNode.file("track_$i.dat", 4000) { ByteArray(4000).inputStream() })
+        for (i in 1..3) media.children.add(XisoNode.file("movie_$i.xmv", MOVIE_BYTES * i) { Zeros(MOVIE_BYTES * i) })
+        RandomAccessFile(file, "rw").use { out ->
+            var position = ImageLayout.XGD1.partitionOffset
+            val sparse = object : OutputStream() {
+                override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    if (!isZero(b, off, len)) {
+                        out.seek(position)
+                        out.write(b, off, len)
+                    }
+                    position += len
+                }
+            }
+            XisoWriter.write(XisoWriter.plan(root), sparse) { _, _, _ -> true }
+            out.setLength(7_825_162_240)
+        }
+    }
+
+    private fun isZero(b: ByteArray, off: Int, len: Int): Boolean {
+        for (i in off until off + len) if (b[i] != 0.toByte()) return false
+        return true
+    }
+
+    private class Zeros(private var left: Long) : InputStream() {
+        override fun read(): Int = if (left > 0) 0.also { left-- } else -1
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (left == 0L) return -1
+            val n = minOf(len.toLong(), left).toInt()
+            b.fill(0, off, off + n)
+            left -= n
+            return n
+        }
+    }
+
     @Test
     fun shots() {
         val disk = FakeDisk(app)
@@ -66,20 +113,11 @@ class ReadmeShotsTest {
             disk.file("Nova Racer/media").mkdirs()
             disk.file("Nova Racer/default.xbe").writeBytes(fakeExecutable())
             for (i in 1..240) disk.file("Nova Racer/media/track_$i.dat").writeBytes(ByteArray(4000))
-            run { app.jobs.selectFolder(disk.treeOf("Nova Racer")) }
-            val small = disk.newOutput("small.iso")
-            run { app.jobs.createFromFolder(small) }
-
-            // Imagem completa do disco: a partição do jogo no lugar certo e o resto vazio (não ocupa espaço).
-            RandomAccessFile(disk.file("Nova Racer.iso"), "rw").use {
-                it.seek(ImageLayout.XGD1.partitionOffset)
-                it.write(disk.file("small.iso").readBytes())
-                it.setLength(7_825_162_240)
-            }
+            for (i in 1..3) RandomAccessFile(disk.file("Nova Racer/media/movie_$i.xmv"), "rw").use { it.setLength(MOVIE_BYTES * i) }
+            writeFullDisc(disk.file("Nova Racer.iso"))
             run { app.jobs.selectImage(disk.uri("Nova Racer.iso")) }
             assertNotNull("${app.jobs.state.value.message}", app.jobs.state.value.image)
 
-            for (i in 1..3) RandomAccessFile(disk.file("Nova Racer/media/movie_$i.xmv"), "rw").use { it.setLength(620_000_000L * i) }
             run { app.jobs.selectFolder(disk.treeOf("Nova Racer")) }
             scenario.onActivity { app.jobs.dismissMessage() }
 
@@ -109,5 +147,9 @@ class ReadmeShotsTest {
         val small = Bitmap.createScaledBitmap(shot.copy(Bitmap.Config.ARGB_8888, false), shot.width / 2, shot.height / 2, true)
         File(dir).mkdirs()
         File(dir, "$name.png").outputStream().use { small.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private companion object {
+        const val MOVIE_BYTES = 620_000_000L
     }
 }
