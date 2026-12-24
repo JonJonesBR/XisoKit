@@ -12,7 +12,7 @@ import java.util.concurrent.CancellationException
 import kotlin.random.Random
 
 /** Imagem em memória; com offset, simula uma imagem completa do disco sem ocupar memória. */
-private class MemorySource(private val data: ByteArray, private val offset: Long = 0) : ImageSource {
+internal class MemorySource(private val data: ByteArray, private val offset: Long = 0) : ImageSource {
     override val length: Long get() = offset + data.size
     override fun read(position: Long, buf: ByteArray, off: Int, len: Int): Int {
         if (position >= length) return -1

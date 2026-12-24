@@ -119,6 +119,8 @@
         <item quantity="one">Warning: %1$d of %2$d file is missing, has the wrong size or goes past the end of the image.</item>
         <item quantity="other">Warning: %1$d of %2$d files are missing, have the wrong size or go past the end of the image.</item>
     </plurals>
+    <string name="check_wrong_size">Warning: the image has %1$s but should have %2$s. Create it again.</string>
+    <string name="check_cancelled">It was not checked, because you cancelled the check.</string>
     <string name="check_failed">Could not check the image: %1$s</string>
     <plurals name="msg_extracted">
         <item quantity="one">Extracted to the folder “%1$s”: %2$d file (%3$s).</item>
@@ -149,12 +151,17 @@
     <string name="log_done">%1$s: finished in %2$s.</string>
     <string name="log_error">Error: %1$s</string>
     <string name="error_generic">Something went wrong: %1$s</string>
+    <string name="error_ended_early">Reading ended earlier than expected. The file may be incomplete.</string>
     <string name="need_folder">Choose the folder first.</string>
     <string name="need_image">Open an image first.</string>
     <string name="need_other_output">Choose a different file: the source image cannot be overwritten.</string>
     <string name="already_working">A task is already running. Wait for it to finish or cancel it first.</string>
     <string name="problem_not_xbox">This is not an Xbox image: it has no XDVDFS file system. A regular PC ISO (ISO 9660) does not work.</string>
     <string name="problem_corrupt">The image is damaged or truncated (in %1$s).</string>
+    <plurals name="problem_incomplete">
+        <item quantity="one">Incomplete image: the contents of %1$d file are missing (%2$s). This copy of the image was cut short.</item>
+        <item quantity="other">Incomplete image: the contents of %1$d files are missing (the first is %2$s). This copy of the image was cut short.</item>
+    </plurals>
     <string name="problem_duplicate">%1$s and %2$s have the same name for the Xbox, which ignores upper and lower case.</string>
     <string name="problem_too_large">%1$s is larger than 4 GB, the Xbox format limit.</string>
     <string name="problem_invalid_chars">%1$s has characters the Xbox does not accept. Rename it.</string>

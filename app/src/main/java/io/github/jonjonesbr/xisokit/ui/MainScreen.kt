@@ -304,6 +304,7 @@ private fun ImageCard(
                     formatBytes(image.bytes),
                 ),
             )
+            image.incomplete?.let { ErrorText(res.problemText(it)) }
             image.optimizedSize?.let { opt ->
                 val saving = image.fileSize - opt
                 val text = if (saving > 1024 * 1024) stringResource(R.string.as_xiso_with_saving, formatBytes(opt), formatBytes(saving))
@@ -321,11 +322,11 @@ private fun ImageCard(
         )
         if (image != null) {
             WideButton(stringResource(R.string.view_contents), enabled, onClick = onShowContents)
-            WideButton(stringResource(R.string.extract_to_folder), enabled, onClick = onExtract)
+            WideButton(stringResource(R.string.extract_to_folder), enabled && image.incomplete == null, onClick = onExtract)
             val base = safeFileName(image.name.substringBeforeLast('.'))
             WideButton(
                 stringResource(if (image.isFullDisc) R.string.convert_to_xiso else R.string.rewrite_xiso),
-                enabled && image.optimizedSize != null,
+                enabled && image.optimizedSize != null && image.incomplete == null,
                 primary = image.isFullDisc,
             ) { onConvert("$base-xiso.iso") }
             WideButton(stringResource(R.string.verify_integrity), enabled, onClick = onVerify)

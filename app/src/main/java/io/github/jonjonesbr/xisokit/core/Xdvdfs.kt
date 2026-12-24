@@ -6,6 +6,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import java.util.concurrent.CancellationException
+import java.util.zip.CRC32
 
 /** Constantes e utilitários do sistema de arquivos XDVDFS (disco do Xbox original). */
 object Xdvdfs {
@@ -19,6 +21,8 @@ object Xdvdfs {
     const val MAX_NAME_BYTES = 255
     const val MAX_FILE_SIZE = 0xFFFFFFFFL
     const val ENTRY_HEADER = 14
+    /** Preenchimento da tabela; por isso nenhuma entrada pode ficar na posição 0xFFFF. */
+    const val PAD_OFFSET = 0xFFFF
     val MAGIC: ByteArray = "MICROSOFT*XBOX*MEDIA".toByteArray(Charsets.US_ASCII)
 
     fun sectors(size: Long): Long = (size + SECTOR - 1) / SECTOR
@@ -70,6 +74,7 @@ enum class ImageLayout(val partitionOffset: Long) {
 enum class ProblemKind {
     NOT_XBOX_IMAGE,
     CORRUPT_IMAGE,
+    INCOMPLETE_IMAGE,
     DUPLICATE_NAME,
     FILE_TOO_LARGE,
     INVALID_CHARACTERS,
@@ -123,11 +128,29 @@ class ChannelImageSource(
     override fun close() = closer.close()
 }
 
-/** Lê um trecho da imagem como se fosse um arquivo. */
+/** CRC-32 da imagem inteira, para comparar com o que foi gravado. */
+fun ImageSource.crc32(isCancelled: () -> Boolean = { false }, onProgress: (Long) -> Unit = {}): Long {
+    val crc = CRC32()
+    val buf = ByteArray(1 shl 20)
+    val total = length
+    var done = 0L
+    while (done < total) {
+        if (isCancelled()) throw CancellationException("Cancelled")
+        val n = minOf(buf.size.toLong(), total - done).toInt()
+        readFully(done, buf, 0, n)
+        crc.update(buf, 0, n)
+        done += n
+        onProgress(done)
+    }
+    return crc.value
+}
+
+/** Lê um trecho da imagem como se fosse um arquivo. O path só serve para a mensagem de erro. */
 class RangeInputStream(
     private val source: ImageSource,
     private val start: Long,
     private val size: Long,
+    private val path: String,
 ) : InputStream() {
     private var pos = 0L
 
@@ -141,7 +164,7 @@ class RangeInputStream(
         val remaining = size - pos
         if (remaining <= 0) return -1
         val n = source.read(start + pos, b, off, minOf(len.toLong(), remaining).toInt())
-        if (n <= 0) throw EOFException("The image ended before the end of the file")
+        if (n <= 0) throw XisoException(ProblemKind.CORRUPT_IMAGE, path)
         pos += n
         return n
     }

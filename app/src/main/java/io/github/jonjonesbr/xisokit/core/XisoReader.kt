@@ -51,14 +51,15 @@ class XisoImage private constructor(
             pending.addLast(0)
             while (pending.isNotEmpty()) {
                 if (isCancelled()) throw CancellationException("Cancelled")
-                val off = pending.removeLast()
+                var off = pending.removeLast()
+                // Quando cai no preenchimento, a entrada está no setor seguinte (como no extract-xiso).
+                while (off > 0 && off + 2 <= table.size && Xdvdfs.u16(table, off) == Xdvdfs.PAD_OFFSET) {
+                    off = Xdvdfs.alignSector(off + 1L).toInt()
+                }
                 if (!seen.add(off)) throw XisoException(ProblemKind.CORRUPT_IMAGE, dir.path)
                 if (off + Xdvdfs.ENTRY_HEADER > table.size) throw XisoException(ProblemKind.CORRUPT_IMAGE, dir.path)
                 val left = Xdvdfs.u16(table, off)
-                if (left == 0xFFFF) {
-                    if (off == 0) break // pasta vazia
-                    throw XisoException(ProblemKind.CORRUPT_IMAGE, dir.path)
-                }
+                if (left == Xdvdfs.PAD_OFFSET) break // só acontece na posição 0: pasta vazia
                 val right = Xdvdfs.u16(table, off + 2)
                 val start = Xdvdfs.u32(table, off + 4)
                 val size = Xdvdfs.u32(table, off + 8)
@@ -71,7 +72,7 @@ class XisoImage private constructor(
                 dir.children.add(XisoEntry(name, path, isDir, start, size, attr))
                 if (++count > 1_000_000) throw XisoException(ProblemKind.CORRUPT_IMAGE, dir.path)
                 if (left != 0) pending.addLast(left * 4)
-                if (right != 0) pending.addLast(right * 4)
+                if (right != 0 && right != Xdvdfs.PAD_OFFSET) pending.addLast(right * 4)
             }
             dir.children.sortWith { a, b -> a.name.compareTo(b.name, ignoreCase = true) }
             for (child in dir.children) if (child.isDirectory) walk(child, depth + 1)
@@ -81,9 +82,22 @@ class XisoImage private constructor(
         return root
     }
 
-    fun openFile(entry: XisoEntry): InputStream = RangeInputStream(source, absolute(entry.sector), entry.size)
+    fun openFile(entry: XisoEntry): InputStream =
+        RangeInputStream(source, absolute(entry.sector), entry.size, entry.path)
 
-    fun isInsideImage(entry: XisoEntry): Boolean = absolute(entry.sector) + entry.size <= source.length
+    /** Um arquivo vazio não ocupa espaço, então o setor dele não importa. */
+    fun isInsideImage(entry: XisoEntry): Boolean =
+        entry.size == 0L || absolute(entry.sector) + entry.size <= source.length
+
+    /** Arquivos que passam do fim da imagem: ela foi cortada (cópia ou download incompleto). */
+    fun truncatedFiles(entries: List<XisoEntry>): List<XisoEntry> =
+        entries.filter { !it.isDirectory && !isInsideImage(it) }
+
+    /** Recusa a imagem cortada antes de começar uma cópia que ia falhar no meio. */
+    fun requireComplete(entries: List<XisoEntry>) {
+        val lost = truncatedFiles(entries)
+        if (lost.isNotEmpty()) throw XisoException(ProblemKind.INCOMPLETE_IMAGE, "${lost.size}", lost.first().path)
+    }
 
     /** Converte a árvore lida em nós prontos para gravar uma nova XISO. */
     fun toNode(entry: XisoEntry, isCancelled: () -> Boolean = { false }): XisoNode {
@@ -127,5 +141,9 @@ class XisoImage private constructor(
         /** Procura um arquivo pelo nome na raiz, sem diferenciar maiúsculas. */
         fun findInRoot(root: XisoEntry, name: String): XisoEntry? =
             root.children.firstOrNull { !it.isDirectory && it.name.equals(name, ignoreCase = true) }
+
+        /** Jogos do Xbox 360 usam o mesmo sistema de arquivos, mas têm default.xex no lugar do default.xbe. */
+        fun isXbox360(root: XisoEntry): Boolean =
+            findInRoot(root, "default.xbe") == null && findInRoot(root, "default.xex") != null
     }
 }
