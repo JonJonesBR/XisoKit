@@ -219,8 +219,9 @@ class DiscJobsTest {
 
     @Test
     fun cutImageIsReportedBeforeAnyCopy() {
-        createImage("cortada.iso")
-        RandomAccessFile(disk.file("cortada.iso"), "rw").use { it.setLength(0x108L * 2048 + 2048 + 6000) }
+        val image = createImage("cortada.iso")
+        // O último arquivo (70 mil bytes) é maior que o preenchimento final, então o corte cai nele.
+        RandomAccessFile(image, "rw").use { it.setLength(image.length() - 0x10000 - 1000) }
         openImage(disk.uri("cortada.iso"))
         assertNotNull(jobs.state.value.image!!.incomplete)
         await { jobs.convertImage(disk.newOutput("nova.iso")) }

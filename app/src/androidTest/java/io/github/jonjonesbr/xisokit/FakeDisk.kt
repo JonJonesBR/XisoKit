@@ -17,6 +17,7 @@ import java.io.FileNotFoundException
 
 /**
  * Provedor de documentos sobre uma pasta temporária, com os defeitos que provedores de verdade têm.
+ * As consultas devolvem todas as colunas, sem respeitar a ordem pedida, como alguns fazem.
  * Os testes falam direto com ele, sem passar pelo seletor do sistema.
  */
 class FakeDisk(context: Context) : DocumentsProvider() {
