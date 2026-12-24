@@ -90,6 +90,9 @@ enum class ProblemKind {
     CANNOT_WRITE_DESTINATION,
     CANNOT_CREATE,
     UNKNOWN_SIZE,
+    NO_SPACE,
+    FOLDER_NOT_EMPTY,
+    IMAGE_INSIDE_FOLDER,
 }
 
 data class Problem(val kind: ProblemKind, val args: List<String>) {
@@ -126,6 +129,26 @@ class ChannelImageSource(
         channel.read(ByteBuffer.wrap(buf, off, len), position)
 
     override fun close() = closer.close()
+}
+
+/**
+ * Diz se duas fontes têm o mesmo conteúdo, comparando o tamanho e várias amostras. Serve para
+ * descobrir que o destino escolhido é o próprio arquivo de origem, visto por outro atalho do
+ * Android. Uma cópia idêntica também dá positivo, e recusar uma cópia não faz mal a ninguém.
+ */
+fun sameContent(a: ImageSource, b: ImageSource): Boolean {
+    val size = a.length
+    if (size == 0L || size != b.length) return false
+    val samples = 16
+    val first = ByteArray(minOf(size, 64L * 1024).toInt())
+    val second = ByteArray(first.size)
+    for (i in 0..samples) {
+        val position = (size - first.size) / samples * i
+        a.readFully(position, first)
+        b.readFully(position, second)
+        if (!first.contentEquals(second)) return false
+    }
+    return true
 }
 
 /** CRC-32 da imagem inteira, para comparar com o que foi gravado. */

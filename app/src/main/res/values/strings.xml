@@ -67,8 +67,8 @@
     <string name="layout_xgd2">Full disc image (XGD2)</string>
     <string name="layout_xgd3">Full disc image (XGD3)</string>
     <plurals name="warnings_count">
-        <item quantity="one">%1$d file name warning. It does not block creation.</item>
-        <item quantity="other">%1$d file name warnings. They do not block creation.</item>
+        <item quantity="one">%1$d warning. It does not block creation.</item>
+        <item quantity="other">%1$d warnings. They do not block creation.</item>
     </plurals>
     <string name="show_warnings">Show warnings</string>
     <string name="hide_warnings">Hide warnings</string>
@@ -126,6 +126,10 @@
         <item quantity="one">Extracted to the folder “%1$s”: %2$d file (%3$s).</item>
         <item quantity="other">Extracted to the folder “%1$s”: %2$d files (%3$s).</item>
     </plurals>
+    <plurals name="msg_renamed">
+        <item quantity="one">Android renamed %1$d item because the original name is not accepted here: %2$s. The game may not find it.</item>
+        <item quantity="other">Android renamed %1$d items because the original names are not accepted here: %2$s. The game may not find them.</item>
+    </plurals>
     <string name="extract_cancelled">Extraction cancelled. The partial folder “%1$s” was deleted.</string>
     <string name="extract_cancelled_kept">Extraction cancelled. The partial folder “%1$s” could not be deleted.</string>
     <string name="verify_cancelled">Verification cancelled.</string>
@@ -152,9 +156,12 @@
     <string name="log_error">Error: %1$s</string>
     <string name="error_generic">Something went wrong: %1$s</string>
     <string name="error_ended_early">Reading ended earlier than expected. The file may be incomplete.</string>
+    <string name="error_disk_full">The destination ran out of space. The incomplete file cannot be used.</string>
+    <string name="error_file_too_big">The destination does not accept files this large. FAT32 cards and USB drives stop at 4 GB: save to the device storage or use exFAT.</string>
     <string name="need_folder">Choose the folder first.</string>
     <string name="need_image">Open an image first.</string>
     <string name="need_other_output">Choose a different file: the source image cannot be overwritten.</string>
+    <string name="need_output_outside">Choose another name: %1$s is part of the game folder and cannot be overwritten.</string>
     <string name="already_working">A task is already running. Wait for it to finish or cancel it first.</string>
     <string name="problem_not_xbox">This is not an Xbox image: it has no XDVDFS file system. A regular PC ISO (ISO 9660) does not work.</string>
     <string name="problem_corrupt">The image is damaged or truncated (in %1$s).</string>
@@ -176,5 +183,8 @@
     <string name="problem_cannot_open">Could not open the file.</string>
     <string name="problem_cannot_write">Could not write to the chosen destination.</string>
     <string name="problem_cannot_create">Could not create %1$s.</string>
+    <string name="problem_no_space">Not enough space at the destination: %1$s needed, %2$s free. Nothing was written.</string>
+    <string name="problem_folder_not_empty">The folder %1$s already exists and has files in it. Choose another place, so nothing gets mixed up or deleted.</string>
+    <string name="problem_image_inside">%1$s is a disc image and will also go into the XISO. If it is not part of the game, move it out of the folder.</string>
     <string name="problem_unknown_size">Could not find out the size of %1$s.</string>
 </resources>
