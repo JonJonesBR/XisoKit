@@ -13,8 +13,6 @@ resultado=$?
 # Capturas de tela tiradas pelos testes, para os READMEs.
 find app/build/outputs/connected_android_test_additional_output -name '*.png' -exec cp {} "$OUT/" \; 2>/dev/null
 
-for f in "$OUT"/*.png; do [ -f "$f" ] && echo "CAPTURA $(basename "$f") $(base64 -w 0 "$f")" | fold -w 8000 -s; done
-
 if [ "$resultado" -ne 0 ]; then
   adb logcat -d > "$OUT/logcat.txt"
   # Mostra no log do CI o que falhou, sem precisar baixar o relatório.
