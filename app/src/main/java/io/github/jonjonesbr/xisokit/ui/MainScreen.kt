@@ -1,16 +1,14 @@
 package io.github.jonjonesbr.xisokit.ui
 
 import android.Manifest
-import android.app.LocaleManager
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.os.LocaleList
 import android.os.SystemClock
 import android.widget.Toast
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -76,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.jonjonesbr.xisokit.AppLanguage
 import io.github.jonjonesbr.xisokit.FolderInfo
 import io.github.jonjonesbr.xisokit.ImageInfo
 import io.github.jonjonesbr.xisokit.JobState
@@ -228,11 +227,9 @@ fun MainScreen(vm: MainViewModel) {
     }
 }
 
-/** Seletor de idioma do app (Android 13 ou mais novo). Nos anteriores, o app segue o idioma do sistema. */
 @Composable
 private fun LanguageMenu() {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-    val context = LocalContext.current
+    val activity = LocalActivity.current ?: return
     var open by remember { mutableStateOf(false) }
     val options = listOf(
         "" to stringResource(R.string.language_system),
@@ -248,18 +245,12 @@ private fun LanguageMenu() {
                     text = { Text(label) },
                     onClick = {
                         open = false
-                        setAppLanguage(context, tag)
+                        AppLanguage.set(activity, tag)
                     },
                 )
             }
         }
     }
-}
-
-private fun setAppLanguage(context: Context, tag: String) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-    val manager = context.getSystemService(LocaleManager::class.java) ?: return
-    manager.applicationLocales = if (tag.isEmpty()) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag)
 }
 
 @Composable

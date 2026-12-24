@@ -1,6 +1,7 @@
 package io.github.jonjonesbr.xisokit
 
 import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,6 +14,8 @@ import io.github.jonjonesbr.xisokit.ui.XisoKitTheme
 class MainActivity : ComponentActivity() {
 
     private val vm: MainViewModel by viewModels()
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLanguage.wrap(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

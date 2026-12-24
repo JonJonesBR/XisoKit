@@ -25,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -123,6 +124,20 @@ class MainScreenTest {
         rule.onNode(isToggleable()).assertIsOff().performClick()
         rule.waitUntil(5_000) { app.jobs.state.value.fullCheck }
         rule.onNode(isToggleable()).assertIsOn()
+    }
+
+    @Test
+    fun languageChangesTheScreenAndTheMessages() {
+        try {
+            rule.onNodeWithText(text(R.string.language), substring = true).performClick()
+            rule.onNodeWithText("Español").performClick()
+            rule.waitUntil(15_000) { rule.onAllNodes(hasText("Elegir carpeta")).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals("Elige la carpeta primero.", app.getString(R.string.need_folder))
+        } finally {
+            scenario.onActivity { AppLanguage.set(it, "") }
+        }
+        rule.waitUntil(15_000) { rule.onAllNodes(hasText("Choose folder")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("Choose the folder first.", app.getString(R.string.need_folder))
     }
 
     @Test
