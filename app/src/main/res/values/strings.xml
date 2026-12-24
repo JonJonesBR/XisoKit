@@ -77,7 +77,16 @@
     <string name="cannot_build">The XISO cannot be created:</string>
     <string name="job_progress">%1$d%% · %2$s of %3$s</string>
     <string name="job_speed">%1$s/s · %2$s left</string>
-    <string name="keep_open">Keep the app open until it finishes.</string>
+    <string name="keep_open">You can leave the app or turn the screen off: the task keeps going.</string>
+    <string name="channel_work">Task in progress</string>
+    <string name="channel_result">Task finished</string>
+    <string name="leftover_title">A task was interrupted</string>
+    <string name="leftover_file">The file “%1$s” is incomplete and cannot be used. Delete it?</string>
+    <string name="leftover_folder">The folder “%1$s”, created by the extraction, is incomplete. Delete it, with everything inside?</string>
+    <string name="leftover_delete">Delete</string>
+    <string name="leftover_keep">Keep</string>
+    <string name="leftover_deleted">“%1$s” was deleted.</string>
+    <string name="leftover_not_deleted">Could not delete “%1$s”. Delete it in your file manager.</string>
     <string name="cancel">Cancel</string>
     <string name="ok">OK</string>
     <string name="close">Close</string>

@@ -1,6 +1,7 @@
 package io.github.jonjonesbr.xisokit.storage
 
 import android.content.ContentResolver
+import android.content.Intent
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
@@ -150,6 +151,33 @@ class SafStorage(
             resolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
         } catch (e: Exception) {
             -1L
+        }
+    }
+
+    /**
+     * Guarda a permissão escolhida no seletor enquanto a tarefa precisa dela. Sem isto, o Android a
+     * retira quando a tela é fechada, e a gravação em segundo plano pararia no meio.
+     */
+    fun keepAccess(uri: Uri, write: Boolean) {
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or (if (write) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+        try {
+            resolver.takePersistableUriPermission(uri, flags)
+        } catch (e: SecurityException) {
+            // Arquivos recebidos por "Abrir com" não têm permissão que possa ser guardada.
+        }
+    }
+
+    /** Devolve as permissões guardadas, menos as que ainda estão em uso. */
+    fun releaseAccessExcept(inUse: List<Uri>) {
+        for (kept in resolver.persistedUriPermissions) {
+            if (kept.uri in inUse) continue
+            val flags = (if (kept.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
+                (if (kept.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+            try {
+                resolver.releasePersistableUriPermission(kept.uri, flags)
+            } catch (e: SecurityException) {
+                // Já não existe mais.
+            }
         }
     }
 
