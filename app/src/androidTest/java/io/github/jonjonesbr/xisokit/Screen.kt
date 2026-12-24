@@ -43,11 +43,23 @@ object Screen {
     fun waitForText(text: String) = waitFor(text) { shows(text) }
 
     /** Rola a tela até o texto aparecer e toca nele. */
-    fun tap(text: String) = waitFor("$text, para tocar") {
-        var node = findText(text)
-        if (node == null) find { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
-        while (node != null && !node.isClickable) node = node.parent
-        node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: false
+    fun tap(text: String) {
+        var direction = AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+        waitFor("$text, para tocar") {
+            var node = findText(text)
+            if (node == null) {
+                val moved = find { it.isScrollable }?.performAction(direction) ?: false
+                // No fim da lista, volta: a rolagem pode ter passado do texto.
+                if (!moved) direction = if (direction == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) {
+                    AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                } else {
+                    AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                }
+                Thread.sleep(500)
+            }
+            while (node != null && !node.isClickable) node = node.parent
+            node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: false
+        }
     }
 
     fun type(text: String) = waitFor("campo de texto") {
