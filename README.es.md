@@ -8,6 +8,11 @@ Crea y gestiona imágenes de disco de la **Xbox original** directamente en el te
 
 XisoKit convierte la carpeta de un juego en una imagen **XISO**, el formato que usan emuladores, ports y consolas modificadas. También convierte imágenes completas del disco, extrae archivos y muestra la información del juego.
 
+<p align="center">
+  <img src="imagens/pasta-es.png" width="270" alt="Carpeta de un juego elegida, con la información del default.xbe y el botón Crear XISO">
+  <img src="imagens/imagem-es.png" width="270" alt="Imagen completa del disco abierta, con las opciones de convertir, extraer y verificar">
+</p>
+
 ## Funciones
 
 - 📁 **Carpeta → XISO**: genera la imagen a partir de la carpeta de un juego extraído.
@@ -16,7 +21,9 @@ XisoKit convierte la carpeta de un juego en una imagen **XISO**, el formato que 
 - 🔍 **Ver contenido**: lista los archivos y carpetas de la imagen, con búsqueda por nombre.
 - ✅ **Verificar integridad**: encuentra archivos truncados o ilegibles.
 - 🎮 **Información del juego**: nombre, Title ID, región, versión y SHA-256 del `default.xbe`.
-- 🔒 **Comprobación automática**: después de grabar, la app confirma que todos los archivos estén en la imagen, con el nombre y el tamaño correctos.
+- 🔒 **Comprobación automática**: después de grabar, la app confirma que todos los archivos estén en la imagen, con el nombre y el tamaño correctos. Si quieres, también vuelve a leer toda la XISO y compara el contenido.
+- 🌙 **Funciona en segundo plano**: la tarea continúa con la pantalla apagada, con el progreso en la notificación.
+- 🛡️ **Cuida tus archivos**: comprueba el espacio antes de empezar, no graba sobre el original y borra lo que quedó a medias.
 - 🌐 **Tres idiomas**: español, portugués e inglés.
 
 ## Descarga
@@ -40,6 +47,12 @@ Una ISO común de PC usa el sistema de archivos ISO 9660, que Xbox no lee. La XI
 
 **¿Funciona con cualquier juego?**
 Sí, con cualquier juego de Xbox original. En Burnout 3, la app también indica si la copia es compatible con el port [Takedawn](https://github.com/xenophobentx/takedawn).
+
+**¿Tengo que dejar la app abierta?**
+No. Puedes usar otras apps o apagar la pantalla, y el resultado aparece en una notificación.
+
+**¿Por qué falla la grabación en la tarjeta de memoria?**
+Las tarjetas y memorias USB en FAT32 no aceptan archivos de más de 4 GB. Guarda en la memoria del dispositivo o usa exFAT.
 
 **¿Por qué no puedo elegir toda la carpeta Download?**
 Es una restricción de Android. Elige la subcarpeta del juego.
