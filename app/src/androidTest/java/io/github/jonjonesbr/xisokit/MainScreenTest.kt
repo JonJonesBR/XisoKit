@@ -2,6 +2,7 @@ package io.github.jonjonesbr.xisokit
 
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import androidx.annotation.StringRes
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -26,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -84,6 +86,12 @@ class MainScreenTest {
         onNodeWithText(label, substring = true)
     }
 
+    private fun currentActivity(): MainActivity? {
+        var activity: MainActivity? = null
+        scenario.onActivity { activity = it }
+        return activity
+    }
+
     private fun openGameImage() {
         run { app.jobs.selectFolder(disk.treeOf("fora/Meu Jogo")) }
         val output = disk.newOutput("jogo.iso")
@@ -111,11 +119,15 @@ class MainScreenTest {
         reach(text(R.string.view_contents)).performClick()
         rule.onNode(hasSetTextAction()).performTextInput("faixa_7")
         rule.waitUntil(5_000) { rule.onAllNodes(hasText("faixa_12.wma", substring = true)).fetchSemanticsNodes().isEmpty() }
+        val before = System.identityHashCode(currentActivity())
         scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
-        rule.waitUntil(15_000) {
-            rule.onAllNodes(hasSetTextAction() and hasText("faixa_7")).fetchSemanticsNodes().isNotEmpty() &&
-                rule.onAllNodes(hasText("/media/faixa_7.wma", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        Screen.waitFor("a tela girada") {
+            System.identityHashCode(currentActivity()) != before &&
+                app.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         }
+        // O filtro continua escrito, e a lista continua filtrada por ele.
+        Screen.waitForText("/media/faixa_7.wma")
+        assertFalse(Screen.shows("faixa_12.wma"))
     }
 
     @Test
@@ -131,12 +143,12 @@ class MainScreenTest {
         try {
             rule.onNodeWithText(text(R.string.language), substring = true).performClick()
             rule.onNodeWithText("Español").performClick()
-            rule.waitUntil(15_000) { rule.onAllNodes(hasText("Elegir carpeta")).fetchSemanticsNodes().isNotEmpty() }
+            Screen.waitForText("Elegir carpeta")
             assertEquals("Elige la carpeta primero.", app.getString(R.string.need_folder))
         } finally {
             scenario.onActivity { AppLanguage.set(it, "") }
         }
-        rule.waitUntil(15_000) { rule.onAllNodes(hasText("Choose folder")).fetchSemanticsNodes().isNotEmpty() }
+        Screen.waitForText("Choose folder")
         assertEquals("Choose the folder first.", app.getString(R.string.need_folder))
     }
 
