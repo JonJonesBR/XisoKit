@@ -1,10 +1,12 @@
 package io.github.jonjonesbr.xisokit.ui
 
+import android.Manifest
 import android.app.LocaleManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.LocaleList
 import android.os.SystemClock
@@ -48,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +76,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import io.github.jonjonesbr.xisokit.core.Takedawn
+import io.github.jonjonesbr.xisokit.storage.Leftover
 import io.github.jonjonesbr.xisokit.storage.SafStorage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,6 +108,25 @@ fun MainScreen(vm: MainViewModel) {
         if (uri != null) vm.extractImage(uri)
     }
 
+    // A permissão só é pedida uma vez, antes da primeira tarefa longa. Sem ela tudo funciona, só não há aviso.
+    var askedNotifications by rememberSaveable { mutableStateOf(false) }
+    var afterPermission by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        afterPermission?.invoke()
+        afterPermission = null
+    }
+    fun startLongTask(action: () -> Unit) {
+        if (!askedNotifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            askedNotifications = true
+            afterPermission = action
+            requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            action()
+        }
+    }
+
     var showContents by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -127,6 +150,9 @@ fun MainScreen(vm: MainViewModel) {
             val job = state.job
             val busyText = state.busyText
             val message = state.message
+            state.leftover?.let { leftover ->
+                item { LeftoverCard(leftover, onAnswer = vm::resolveLeftover) }
+            }
             if (job != null) {
                 item { JobCard(job, onCancel = vm::cancel) }
             } else if (busyText != null) {
@@ -140,7 +166,7 @@ fun MainScreen(vm: MainViewModel) {
                     folder = state.folder,
                     enabled = !working,
                     onPick = { pickFolder.launch(SafStorage.DOWNLOAD_URI) },
-                    onCreate = { name -> saveFromFolder.launch(name) },
+                    onCreate = { name -> startLongTask { saveFromFolder.launch(name) } },
                 )
             }
             item {
@@ -149,9 +175,9 @@ fun MainScreen(vm: MainViewModel) {
                     enabled = !working,
                     onPick = { pickImage.launch(arrayOf("*/*")) },
                     onShowContents = { showContents = true },
-                    onExtract = { pickExtractTarget.launch(SafStorage.DOWNLOAD_URI) },
-                    onConvert = { name -> saveFromImage.launch(name) },
-                    onVerify = vm::verifyImage,
+                    onExtract = { startLongTask { pickExtractTarget.launch(SafStorage.DOWNLOAD_URI) } },
+                    onConvert = { name -> startLongTask { saveFromImage.launch(name) } },
+                    onVerify = { startLongTask(vm::verifyImage) },
                 )
             }
             item { TipsCard() }
@@ -441,6 +467,23 @@ private fun BusyCard(text: String, onCancel: () -> Unit) {
             Spacer(Modifier.width(16.dp))
             Text(text, modifier = Modifier.weight(1f))
             TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+        }
+    }
+}
+
+@Composable
+private fun LeftoverCard(leftover: Leftover, onAnswer: (delete: Boolean) -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.leftover_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(if (leftover.isFolder) R.string.leftover_folder else R.string.leftover_file, leftover.name))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { onAnswer(false) }) { Text(stringResource(R.string.leftover_keep)) }
+                TextButton(onClick = { onAnswer(true) }) { Text(stringResource(R.string.leftover_delete)) }
+            }
         }
     }
 }

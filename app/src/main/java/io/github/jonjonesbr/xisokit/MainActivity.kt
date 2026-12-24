@@ -1,5 +1,6 @@
 package io.github.jonjonesbr.xisokit
 
+import android.app.NotificationManager
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -22,6 +23,18 @@ class MainActivity : ComponentActivity() {
                 MainScreen(vm)
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        (application as XisoKitApp).isOnScreen = true
+        // O resultado já está na tela.
+        getSystemService(NotificationManager::class.java).cancel(WorkService.ID_RESULT)
+    }
+
+    override fun onStop() {
+        (application as XisoKitApp).isOnScreen = false
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {

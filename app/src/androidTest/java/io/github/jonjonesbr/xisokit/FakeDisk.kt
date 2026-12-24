@@ -33,6 +33,12 @@ class FakeDisk(context: Context) : DocumentsProvider() {
     /** Criar uma pasta que já existe devolve a que está lá, em vez de criar outra com nome novo. */
     var reusesFolders = false
 
+    /** Chamado antes de abrir cada arquivo; os testes usam para segurar uma tarefa no meio. */
+    var beforeOpen: (name: String) -> Unit = {}
+
+    /** O provedor não deixa apagar. */
+    var refusesDelete = false
+
     val resolver: ContentResolver
     val tree: Uri = DocumentsContract.buildTreeDocumentUri(AUTHORITY, ROOT_ID)
 
@@ -89,6 +95,7 @@ class FakeDisk(context: Context) : DocumentsProvider() {
         MatrixCursor(COLUMNS).apply { fileOf(parentDocumentId).listFiles().orEmpty().sorted().forEach { addFile(idOf(it), it) } }
 
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
+        beforeOpen(fileOf(documentId).name)
         if (mode != "r") {
             if (readOnly) throw FileNotFoundException("Só leitura")
             if (rejectsTruncate && mode.contains('t')) throw IllegalArgumentException("Modo desconhecido: $mode")
@@ -114,6 +121,7 @@ class FakeDisk(context: Context) : DocumentsProvider() {
     }
 
     override fun deleteDocument(documentId: String) {
+        if (refusesDelete) throw UnsupportedOperationException("Não apaga")
         fileOf(documentId).deleteRecursively()
     }
 

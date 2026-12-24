@@ -18,6 +18,8 @@ import io.github.jonjonesbr.xisokit.core.XisoPlan
 import io.github.jonjonesbr.xisokit.core.XisoWriter
 import io.github.jonjonesbr.xisokit.core.problem
 import io.github.jonjonesbr.xisokit.storage.FolderScan
+import io.github.jonjonesbr.xisokit.storage.Leftover
+import io.github.jonjonesbr.xisokit.storage.Leftovers
 import io.github.jonjonesbr.xisokit.storage.SafStorage
 import io.github.jonjonesbr.xisokit.ui.errorText
 import io.github.jonjonesbr.xisokit.ui.formatBytes
@@ -72,7 +74,9 @@ data class JobState(
     val total: Long,
     val current: String,
     val startedAt: Long,
-)
+) {
+    val percent: Int get() = if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0
+}
 
 data class UserMessage(val text: String, val isError: Boolean)
 
@@ -83,6 +87,7 @@ data class UiState(
     val job: JobState? = null,
     val message: UserMessage? = null,
     val log: List<String> = emptyList(),
+    val leftover: Leftover? = null,
 ) {
     val working: Boolean get() = busyText != null || job != null
 }
@@ -101,7 +106,9 @@ private data class CheckResult(val status: CheckStatus, val text: String)
 class DiscJobs(
     private val context: Context,
     private val storage: SafStorage,
+    private val leftovers: Leftovers,
     private val scope: CoroutineScope,
+    private val onLongTask: () -> Unit = {},
 ) {
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -109,13 +116,54 @@ class DiscJobs(
     @Volatile
     private var cancelRequested = false
     private var folderScan: FolderScan? = null
+    private var folderUri: Uri? = null
     private var imageUri: Uri? = null
+
+    /** Destino da tarefa em andamento. */
+    @Volatile
+    private var targetUri: Uri? = null
+
+    /** Nome do arquivo incompleto que o provedor não deixou apagar. */
+    private var undeleted: String? = null
     private var lastProgress = 0L
 
     private val res: Resources get() = context.resources
     private fun str(@StringRes id: Int, vararg args: Any): String = res.getString(id, *args)
     private fun plural(@PluralsRes id: Int, count: Int, vararg args: Any): String =
         res.getQuantityString(id, count, *args)
+
+    init {
+        val leftover = leftovers.find()
+        storage.releaseAccessExcept(listOfNotNull(leftover?.access))
+        if (leftover != null) scope.launch(Dispatchers.IO) {
+            // Pode ter sido apagado por fora; aí não há o que perguntar.
+            if (storage.displayName(leftover.uri) != null) _state.update { it.copy(leftover = leftover) }
+            else leftovers.clear()
+        }
+    }
+
+    /** Resposta à pergunta sobre o arquivo que ficou incompleto. */
+    fun resolveLeftover(delete: Boolean) {
+        val leftover = _state.value.leftover ?: return
+        _state.update { it.copy(leftover = null) }
+        scope.launch(Dispatchers.IO) {
+            if (delete) {
+                val deleted = storage.delete(leftover.uri)
+                message(str(if (deleted) R.string.leftover_deleted else R.string.leftover_not_deleted, leftover.name), isError = !deleted)
+            }
+            // Se outra tarefa já começou, a anotação que está lá é a dela.
+            if (leftovers.find() == leftover) leftovers.clear()
+            releaseUnusedAccess()
+        }
+    }
+
+    private fun releaseUnusedAccess() =
+        storage.releaseAccessExcept(listOfNotNull(folderUri, imageUri, targetUri, _state.value.leftover?.access))
+
+    private fun useTarget(uri: Uri) {
+        targetUri = uri
+        storage.keepAccess(uri, write = true)
+    }
 
     fun cancel() {
         cancelRequested = true
@@ -152,19 +200,22 @@ class DiscJobs(
             }
         }
         folderScan = scan
+        folderUri = uri
+        storage.keepAccess(uri, write = false)
+        releaseUnusedAccess()
         _state.update {
             it.copy(folder = FolderInfo(scan.name, scan.files, scan.dirs, scan.bytes, estimated, xbe, warnings, errors, scan.skippedHidden))
         }
         log(plural(R.plurals.log_folder, scan.files, scan.name, scan.files, formatBytes(scan.bytes)))
     }
 
-    fun createFromFolder(output: Uri) = runTask(str(R.string.busy_preparing)) {
+    fun createFromFolder(output: Uri) = runTask(str(R.string.busy_preparing), isLong = true) {
         cleaningUp(output) { started ->
             val scan = folderScan ?: throw UserError(str(R.string.need_folder))
             storage.findOverwritten(scan.sources, output)?.let { throw UserError(str(R.string.need_output_outside, it.name)) }
             val plan = XisoWriter.plan(scan.root) { cancelRequested }
             val name = storage.displayName(output) ?: "image.iso"
-            writeImage(plan, output, str(R.string.job_creating, name), started)
+            writeImage(plan, output, name, str(R.string.job_creating, name), started)
             report(R.string.msg_xiso_created, name, plan, verifyWritten(output, plan))
         }
     }
@@ -203,6 +254,8 @@ class DiscJobs(
             }
             val name = storage.displayName(uri) ?: "image.iso"
             imageUri = uri
+            storage.keepAccess(uri, write = false)
+            releaseUnusedAccess()
             _state.update {
                 it.copy(
                     image = ImageInfo(
@@ -215,7 +268,7 @@ class DiscJobs(
         }
     }
 
-    fun convertImage(output: Uri) = runTask(str(R.string.busy_preparing)) {
+    fun convertImage(output: Uri) = runTask(str(R.string.busy_preparing), isLong = true) {
         cleaningUp(output) { started ->
             val uri = imageUri ?: throw UserError(str(R.string.need_image))
             if (storage.isSameFile(uri, output)) throw UserError(str(R.string.need_other_output))
@@ -225,13 +278,14 @@ class DiscJobs(
                 img.requireComplete(XisoImage.flatten(root))
                 val plan = XisoWriter.plan(img.toNode(root, isCancelled = { cancelRequested }), isCancelled = { cancelRequested })
                 val name = storage.displayName(output) ?: "image.iso"
-                writeImage(plan, output, str(R.string.job_generating, name), started)
+                writeImage(plan, output, name, str(R.string.job_generating, name), started)
                 report(R.string.msg_xiso_optimized, name, plan, verifyWritten(output, plan))
             }
         }
     }
 
-    fun extractImage(tree: Uri) = runTask(str(R.string.busy_preparing)) {
+    fun extractImage(tree: Uri) = runTask(str(R.string.busy_preparing), isLong = true) {
+        useTarget(tree)
         val uri = imageUri ?: throw UserError(str(R.string.need_image))
         storage.openImage(uri).use { src ->
             val img = XisoImage.open(src)
@@ -246,6 +300,7 @@ class DiscJobs(
             val targetName = storage.displayName(target) ?: baseName
             // Há provedores que devolvem uma pasta que já existia. Ela não é nossa: nem mistura, nem apaga.
             if (!storage.isEmptyFolder(target)) throw XisoException(ProblemKind.FOLDER_NOT_EMPTY, targetName)
+            leftovers.mark(Leftover(target, tree, targetName, isFolder = true))
             val renamed = ArrayList<String>()
             var spaceChecked = false
             val buf = ByteArray(1 shl 20)
@@ -306,7 +361,7 @@ class DiscJobs(
         }
     }
 
-    fun verifyImage() = runTask(str(R.string.busy_preparing)) {
+    fun verifyImage() = runTask(str(R.string.busy_preparing), isLong = true) {
         val uri = imageUri ?: throw UserError(str(R.string.need_image))
         storage.openImage(uri).use { src ->
             val img = XisoImage.open(src)
@@ -370,13 +425,14 @@ class DiscJobs(
 
     // ---------------------------------------------------------------- apoio
 
-    private fun runTask(busy: String, block: suspend () -> Unit) {
+    private fun runTask(busy: String, isLong: Boolean = false, block: suspend () -> Unit) {
         if (_state.value.working) {
             message(str(R.string.already_working), isError = true)
             return
         }
         cancelRequested = false
         _state.update { it.copy(busyText = busy, message = null) }
+        if (isLong) onLongTask()
         scope.launch(Dispatchers.IO) {
             try {
                 block()
@@ -386,17 +442,28 @@ class DiscJobs(
             } catch (e: UserError) {
                 message(e.text, isError = true)
             } catch (e: CancellationException) {
-                val text = str(R.string.op_cancelled)
+                val text = withUndeleted(str(R.string.op_cancelled))
                 log(text)
                 message(text, isError = false)
             } catch (e: Throwable) {
-                val text = res.errorText(e)
+                val text = withUndeleted(res.errorText(e))
                 log(str(R.string.log_error, text.lineSequence().first()))
                 message(text, isError = true)
             } finally {
+                if (isLong) {
+                    targetUri = null
+                    leftovers.clear()
+                    releaseUnusedAccess()
+                }
                 _state.update { it.copy(busyText = null, job = null) }
             }
         }
+    }
+
+    private fun withUndeleted(text: String): String {
+        val name = undeleted ?: return text
+        undeleted = null
+        return text + "\n" + str(R.string.leftover_not_deleted, name)
     }
 
     private fun setBusy(text: String) = _state.update { it.copy(busyText = text) }
@@ -420,18 +487,20 @@ class DiscJobs(
      */
     private fun cleaningUp(output: Uri, block: (started: () -> Unit) -> Unit) {
         var started = false
+        useTarget(output)
         try {
             block { started = true }
         } catch (e: Throwable) {
-            if (started || storage.isEmptyFile(output)) storage.delete(output)
+            if ((started || storage.isEmptyFile(output)) && !storage.delete(output)) undeleted = storage.displayName(output)
             throw e
         }
     }
 
-    private fun writeImage(plan: XisoPlan, output: Uri, title: String, started: () -> Unit) {
+    private fun writeImage(plan: XisoPlan, output: Uri, name: String, title: String, started: () -> Unit) {
         startJob(title, plan.dataBytes)
         val startedAt = SystemClock.elapsedRealtime()
         storage.requireSpace(output, plan.imageSize)
+        leftovers.mark(Leftover(output, output, name, isFolder = false))
         storage.openOutput(output).use { out ->
             started()
             XisoWriter.write(plan, out) { done, total, path ->

@@ -80,7 +80,16 @@
     <string name="cannot_build">No se puede crear la XISO:</string>
     <string name="job_progress">%1$d%% · %2$s de %3$s</string>
     <string name="job_speed">%1$s/s · faltan %2$s</string>
-    <string name="keep_open">Mantén la app abierta hasta que termine.</string>
+    <string name="keep_open">Puedes salir de la app o apagar la pantalla: la tarea continúa.</string>
+    <string name="channel_work">Tarea en curso</string>
+    <string name="channel_result">Tarea terminada</string>
+    <string name="leftover_title">Una tarea se interrumpió</string>
+    <string name="leftover_file">El archivo “%1$s” quedó incompleto y no sirve. ¿Quieres borrarlo?</string>
+    <string name="leftover_folder">La carpeta “%1$s”, creada por la extracción, quedó incompleta. ¿Quieres borrarla, con todo lo que contiene?</string>
+    <string name="leftover_delete">Borrar</string>
+    <string name="leftover_keep">Conservar</string>
+    <string name="leftover_deleted">“%1$s” se borró.</string>
+    <string name="leftover_not_deleted">No se pudo borrar “%1$s”. Bórralo con el gestor de archivos.</string>
     <string name="cancel">Cancelar</string>
     <string name="ok">OK</string>
     <string name="close">Cerrar</string>

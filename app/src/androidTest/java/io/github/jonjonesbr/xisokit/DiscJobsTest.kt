@@ -3,6 +3,8 @@ package io.github.jonjonesbr.xisokit
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import io.github.jonjonesbr.xisokit.storage.Leftover
+import io.github.jonjonesbr.xisokit.storage.Leftovers
 import io.github.jonjonesbr.xisokit.storage.SafStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,6 +14,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -23,6 +26,7 @@ import kotlin.random.Random
 class DiscJobsTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private val leftovers = Leftovers(context.getSharedPreferences("teste", Context.MODE_PRIVATE))
     private lateinit var disk: FakeDisk
     private lateinit var jobs: DiscJobs
     private var free: Long? = Long.MAX_VALUE / 2
@@ -30,13 +34,25 @@ class DiscJobsTest {
     @Before
     fun setUp() {
         disk = FakeDisk(context)
-        jobs = DiscJobs(context, SafStorage(disk.resolver) { free }, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        leftovers.clear()
+        jobs = newJobs()
         val random = Random(7)
         fun put(path: String, size: Int) = disk.file("jogo/$path").apply { parentFile!!.mkdirs() }.writeBytes(random.nextBytes(size))
         put("default.xbe", 5000)
         put("vazio.bin", 0)
         put("media/som.wma", 300_000)
         put("media/fase/mapa.dat", 70_000)
+    }
+
+    private fun newJobs() =
+        DiscJobs(context, SafStorage(disk.resolver) { free }, leftovers, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+
+    private fun waitUntil(condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + 30_000
+        while (!condition()) {
+            check(System.currentTimeMillis() < end) { "Não aconteceu: ${jobs.state.value}" }
+            Thread.sleep(5)
+        }
     }
 
     @After
@@ -173,6 +189,48 @@ class DiscJobsTest {
         assertMessage(isError = false, context.getString(R.string.op_cancelled))
         assertFalse(disk.file("parcial.iso").exists())
         assertTrue(disk.file("jogo/default.xbe").exists())
+    }
+
+    @Test
+    fun partialImageThatCannotBeDeletedIsMentioned() {
+        await { jobs.selectFolder(disk.treeOf("jogo")) }
+        disk.file("jogo/media/som.wma").writeBytes(ByteArray(10))
+        disk.refusesDelete = true
+        await { jobs.createFromFolder(disk.newOutput("presa.iso")) }
+        assertMessage(isError = true, "som.wma", context.getString(R.string.leftover_not_deleted, "presa.iso"))
+    }
+
+    @Test
+    fun interruptedTaskIsRememberedAndTheFileIsOnlyDeletedOnRequest() {
+        await { jobs.selectFolder(disk.treeOf("jogo")) }
+        val output = disk.newOutput("metade.iso")
+        var marked: Leftover? = null
+        disk.beforeOpen = { if (it == "som.wma") marked = leftovers.find() }
+        await { jobs.createFromFolder(output) }
+        // Durante a gravação o arquivo fica anotado; no fim, a anotação some.
+        assertEquals("metade.iso", marked?.name)
+        assertNull(leftovers.find())
+
+        // Como se o app tivesse sido encerrado naquela hora.
+        leftovers.mark(marked!!)
+        jobs = newJobs()
+        waitUntil { jobs.state.value.leftover != null }
+        jobs.resolveLeftover(delete = false)
+        waitUntil { leftovers.find() == null }
+        assertTrue(disk.file("metade.iso").exists())
+
+        leftovers.mark(marked!!)
+        jobs = newJobs()
+        waitUntil { jobs.state.value.leftover != null }
+        jobs.resolveLeftover(delete = true)
+        waitUntil { leftovers.find() == null }
+        assertFalse(disk.file("metade.iso").exists())
+
+        // Se o arquivo já não existe, não há pergunta.
+        leftovers.mark(marked!!)
+        jobs = newJobs()
+        waitUntil { leftovers.find() == null }
+        assertNull(jobs.state.value.leftover)
     }
 
     @Test

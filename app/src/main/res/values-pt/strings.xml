@@ -80,7 +80,16 @@
     <string name="cannot_build">Não dá para gravar a XISO:</string>
     <string name="job_progress">%1$d%% · %2$s de %3$s</string>
     <string name="job_speed">%1$s/s · faltam %2$s</string>
-    <string name="keep_open">Mantenha o app aberto até terminar.</string>
+    <string name="keep_open">Pode sair do app ou apagar a tela: a tarefa continua.</string>
+    <string name="channel_work">Tarefa em andamento</string>
+    <string name="channel_result">Tarefa concluída</string>
+    <string name="leftover_title">Uma tarefa foi interrompida</string>
+    <string name="leftover_file">O arquivo “%1$s” ficou incompleto e não serve. Quer apagá-lo?</string>
+    <string name="leftover_folder">A pasta “%1$s”, criada pela extração, ficou incompleta. Quer apagá-la, com o que há dentro?</string>
+    <string name="leftover_delete">Apagar</string>
+    <string name="leftover_keep">Manter</string>
+    <string name="leftover_deleted">“%1$s” foi apagado.</string>
+    <string name="leftover_not_deleted">Não foi possível apagar “%1$s”. Apague pelo gerenciador de arquivos.</string>
     <string name="cancel">Cancelar</string>
     <string name="ok">OK</string>
     <string name="close">Fechar</string>
