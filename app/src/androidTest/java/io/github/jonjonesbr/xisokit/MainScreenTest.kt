@@ -1,22 +1,134 @@
 package io.github.jonjonesbr.xisokit
 
+import android.content.Context
+import android.content.pm.ActivityInfo
+import androidx.annotation.StringRes
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import io.github.jonjonesbr.xisokit.storage.Leftovers
+import io.github.jonjonesbr.xisokit.storage.SafStorage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
-/** A tela abre de verdade, com os dois caminhos principais prontos para uso. */
+/** A tela de verdade, com as tarefas ligadas ao disco de teste. */
 class MainScreenTest {
 
     @get:Rule
-    val rule = createAndroidComposeRule<MainActivity>()
+    val rule = createEmptyComposeRule()
+
+    private val app: XisoKitApp = ApplicationProvider.getApplicationContext()
+    private lateinit var original: DiscJobs
+    private lateinit var disk: FakeDisk
+    private lateinit var scenario: ActivityScenario<MainActivity>
+
+    @Before
+    fun setUp() {
+        disk = FakeDisk(app)
+        disk.file("fora/Meu Jogo/media").mkdirs()
+        disk.file("fora/Meu Jogo/default.xbe").writeBytes(ByteArray(5000))
+        for (i in 0 until 40) disk.file("fora/Meu Jogo/media/faixa_$i.wma").writeBytes(ByteArray(3000))
+        original = app.jobs
+        val settings = app.getSharedPreferences("teste-ajustes", Context.MODE_PRIVATE)
+        settings.edit().clear().commit()
+        app.jobs = DiscJobs(
+            app,
+            SafStorage(disk.resolver),
+            Leftovers(app.getSharedPreferences("teste", Context.MODE_PRIVATE)),
+            settings,
+            CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        )
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+    }
+
+    @After
+    fun tearDown() {
+        scenario.close()
+        app.jobs = original
+        disk.root.deleteRecursively()
+    }
+
+    private fun text(@StringRes id: Int, vararg args: Any): String {
+        var result = ""
+        scenario.onActivity { result = it.getString(id, *args) }
+        return result
+    }
+
+    private fun run(what: () -> Unit) {
+        scenario.onActivity { what() }
+        rule.waitUntil(30_000) { !app.jobs.state.value.working }
+    }
+
+    /** Rola a tela até o texto e devolve o elemento. */
+    private fun reach(label: String) = rule.run {
+        onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(label, substring = true))
+        onNodeWithText(label, substring = true)
+    }
+
+    private fun openGameImage() {
+        run { app.jobs.selectFolder(disk.treeOf("fora/Meu Jogo")) }
+        val output = disk.newOutput("jogo.iso")
+        run { app.jobs.createFromFolder(output) }
+        run { app.jobs.selectImage(output) }
+    }
 
     @Test
     fun opensWithBothActionsReady() {
-        val activity = rule.activity
-        rule.onNodeWithText(activity.getString(R.string.choose_folder)).assertIsDisplayed().assertIsEnabled()
-        rule.onNodeWithText(activity.getString(R.string.open_image)).assertIsDisplayed().assertIsEnabled()
+        reach(text(R.string.choose_folder)).assertIsDisplayed().assertIsEnabled()
+        reach(text(R.string.open_image)).assertIsDisplayed().assertIsEnabled()
+    }
+
+    @Test
+    fun wrongFolderIsFixedWithOneTap() {
+        run { app.jobs.selectFolder(disk.treeOf("fora")) }
+        reach(text(R.string.use_subfolder, "Meu Jogo")).performClick()
+        rule.waitUntil(30_000) { app.jobs.state.value.folder?.name == "Meu Jogo" && !app.jobs.state.value.working }
+        reach(text(R.string.create_xiso)).assertIsEnabled()
+    }
+
+    @Test
+    fun contentsAndFilterSurviveRotation() {
+        openGameImage()
+        reach(text(R.string.view_contents)).performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("faixa_7")
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("faixa_12.wma", substring = true)).fetchSemanticsNodes().isEmpty() }
+        scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(hasSetTextAction() and hasText("faixa_7")).fetchSemanticsNodes().isNotEmpty() &&
+                rule.onAllNodes(hasText("/media/faixa_7.wma", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun fullCheckIsASingleSwitch() {
+        reach(text(R.string.options_title))
+        rule.onNode(isToggleable()).assertIsOff().performClick()
+        rule.waitUntil(5_000) { app.jobs.state.value.fullCheck }
+        rule.onNode(isToggleable()).assertIsOn()
+    }
+
+    @Test
+    fun verificationOffersTheReport() {
+        openGameImage()
+        run { app.jobs.verifyImage() }
+        reach(text(R.string.copy_report)).assertIsEnabled()
     }
 }
