@@ -36,8 +36,19 @@ object Screen {
                 find { node -> node.text?.let { texts.add("$it") }; false }
                 "Não apareceu na tela: $what. Ela mostra: $texts"
             }
+            closeLauncherWarning()
             Thread.sleep(100)
         }
+    }
+
+    /**
+     * O lançador do emulador, lento, abre um aviso de que parou de responder em cima da tela testada.
+     * Só esse é fechado: se o aviso fosse do XisoKit, o teste tem de falhar.
+     */
+    private fun closeLauncherWarning() {
+        val warning = find { it.text?.contains("isn't responding") == true } ?: return
+        if (warning.text.contains("XisoKit")) return
+        find { it.text?.toString() == "Wait" }?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
     fun waitForText(text: String) = waitFor(text) { shows(text) }
