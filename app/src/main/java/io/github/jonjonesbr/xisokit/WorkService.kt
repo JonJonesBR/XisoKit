@@ -37,6 +37,8 @@ class WorkService : Service() {
     private val app get() = application as XisoKitApp
     private val notifications get() = getSystemService(NotificationManager::class.java)
 
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLanguage.wrap(base))
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
