@@ -1,44 +1,57 @@
 package io.github.jonjonesbr.xisokit
 
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 
 /**
- * Lê a tela como um leitor de tela lê, sem passar pela biblioteca de testes do Compose. No Android 15
- * do emulador, essa biblioteca às vezes fica esperando para sempre depois que a tela é recriada
- * (giro ou troca de idioma), mesmo com o app respondendo.
+ * Lê e toca a tela como um leitor de tela faz, sem a biblioteca de testes do Compose. No emulador do
+ * Android 15, essa biblioteca às vezes espera para sempre depois que a tela é recriada (giro ou troca
+ * de idioma), mesmo com o app respondendo.
  */
 object Screen {
 
     private val automation get() = InstrumentationRegistry.getInstrumentation().uiAutomation
 
     /** O Compose não responde à busca pronta do Android, então percorre a árvore. */
-    fun shows(text: String): Boolean = automation.rootInActiveWindow?.let { contains(it, text) } ?: false
-
-    private fun contains(node: AccessibilityNodeInfo, text: String): Boolean {
-        if (node.text?.contains(text) == true) return true
-        for (i in 0 until node.childCount) if (node.getChild(i)?.let { contains(it, text) } == true) return true
-        return false
+    private fun find(match: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        fun rec(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+            if (match(node)) return node
+            for (i in 0 until node.childCount) node.getChild(i)?.let(::rec)?.let { return it }
+            return null
+        }
+        return automation.rootInActiveWindow?.let(::rec)
     }
+
+    private fun findText(text: String) = find { it.text?.contains(text) == true }
+
+    fun shows(text: String): Boolean = findText(text) != null
 
     fun waitFor(what: String, condition: () -> Boolean) {
         val end = SystemClock.elapsedRealtime() + 30_000
         while (!condition()) {
-            check(SystemClock.elapsedRealtime() < end) { "Não apareceu na tela: $what. Ela mostra: ${texts()}" }
+            check(SystemClock.elapsedRealtime() < end) {
+                val texts = ArrayList<String>()
+                find { node -> node.text?.let { texts.add("$it") }; false }
+                "Não apareceu na tela: $what. Ela mostra: $texts"
+            }
             Thread.sleep(100)
         }
     }
 
-    private fun texts(): List<String> {
-        val out = ArrayList<String>()
-        fun rec(node: AccessibilityNodeInfo) {
-            node.text?.let { out.add(it.toString()) }
-            for (i in 0 until node.childCount) node.getChild(i)?.let(::rec)
-        }
-        automation.rootInActiveWindow?.let(::rec)
-        return out
+    fun waitForText(text: String) = waitFor(text) { shows(text) }
+
+    /** Rola a tela até o texto aparecer e toca nele. */
+    fun tap(text: String) = waitFor("$text, para tocar") {
+        var node = findText(text)
+        if (node == null) find { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+        while (node != null && !node.isClickable) node = node.parent
+        node?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: false
     }
 
-    fun waitForText(text: String) = waitFor(text) { shows(text) }
+    fun type(text: String) = waitFor("campo de texto") {
+        val value = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+        find { it.isEditable }?.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, value) ?: false
+    }
 }
