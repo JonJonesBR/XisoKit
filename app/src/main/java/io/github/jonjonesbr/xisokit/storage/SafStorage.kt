@@ -59,16 +59,21 @@ class SafStorage(
                 ?: throw XisoException(ProblemKind.CANNOT_LIST_FOLDER)
             val subdirs = ArrayList<Pair<String, XisoNode>>()
             cursor.use { c ->
+                // Pelo nome da coluna: há provedores que devolvem todas, em outra ordem.
+                val idColumn = c.getColumnIndexOrThrow(Document.COLUMN_DOCUMENT_ID)
+                val nameColumn = c.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME)
+                val typeColumn = c.getColumnIndexOrThrow(Document.COLUMN_MIME_TYPE)
+                val sizeColumn = c.getColumnIndex(Document.COLUMN_SIZE)
                 while (c.moveToNext()) {
                     if (isCancelled()) throw CancellationException("Cancelled")
-                    val id = c.getString(0) ?: continue
+                    val id = c.getString(idColumn) ?: continue
                     // Pastas copiadas de um Mac trazem o acento separado da letra, que o Xbox não representa.
-                    val childName = Normalizer.normalize(c.getString(1) ?: continue, Normalizer.Form.NFC)
+                    val childName = Normalizer.normalize(c.getString(nameColumn) ?: continue, Normalizer.Form.NFC)
                     if (childName.startsWith(".")) {
                         hidden++
                         continue
                     }
-                    val mime = c.getString(2)
+                    val mime = c.getString(typeColumn)
                     if (mime == Document.MIME_TYPE_DIR) {
                         val dir = XisoNode.directory(childName)
                         node.children.add(dir)
@@ -77,7 +82,7 @@ class SafStorage(
                     } else {
                         val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
                         // Alguns provedores não informam o tamanho; sem ele o arquivo sairia vazio.
-                        val size = if (!c.isNull(3)) c.getLong(3) else -1L
+                        val size = if (sizeColumn >= 0 && !c.isNull(sizeColumn)) c.getLong(sizeColumn) else -1L
                         val realSize = if (size >= 0) size else lengthOf(uri)
                         if (realSize < 0) throw XisoException(ProblemKind.UNKNOWN_SIZE, childName)
                         node.children.add(XisoNode.file(childName, realSize) { openInput(uri) })
@@ -236,7 +241,8 @@ class SafStorage(
 
     fun displayName(uri: Uri): String? = try {
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(0) else null
+            val column = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (column >= 0 && c.moveToFirst()) c.getString(column) else null
         }
     } catch (e: Exception) {
         null
