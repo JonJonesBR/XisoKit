@@ -329,8 +329,11 @@ class DiscJobs(
             val target = storage.createDirectory(storage.treeRoot(tree), baseName)
             val targetName = storage.displayName(target) ?: baseName
             // Há provedores que devolvem uma pasta que já existia. Ela não é nossa: nem mistura, nem apaga.
-            if (!storage.isEmptyFolder(target)) throw XisoException(ProblemKind.FOLDER_NOT_EMPTY, targetName)
-            leftovers.mark(Leftover(target, tree, targetName, isFolder = true))
+            val existing = storage.countItems(target)
+            if (existing != null && existing > 0) throw XisoException(ProblemKind.FOLDER_NOT_EMPTY, targetName)
+            // Sem saber o que há nela, o app extrai, mas não apaga nada se a tarefa parar no meio.
+            val isOurs = existing == 0
+            if (isOurs) leftovers.mark(Leftover(target, tree, targetName, isFolder = true))
             val renamed = ArrayList<String>()
             var spaceChecked = false
             val buf = ByteArray(1 shl 20)
@@ -375,7 +378,7 @@ class DiscJobs(
                 extractDir(root, target)
             } catch (e: Throwable) {
                 // Cancelou ou falhou no meio: não deixa uma pasta pela metade no destino.
-                val removed = storage.delete(target)
+                val removed = isOurs && storage.delete(target)
                 if (e is UserCancel) {
                     throw UserCancel(str(if (removed) R.string.extract_cancelled else R.string.extract_cancelled_kept, targetName))
                 }

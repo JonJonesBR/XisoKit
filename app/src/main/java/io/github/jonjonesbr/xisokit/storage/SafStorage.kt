@@ -212,12 +212,12 @@ class SafStorage(
     /** True só quando dá para ter certeza de que o arquivo está vazio. */
     fun isEmptyFile(uri: Uri): Boolean = sizeOf(uri) == 0L
 
-    /** True só quando dá para ter certeza de que a pasta está vazia. */
-    fun isEmptyFolder(folder: Uri): Boolean = try {
+    /** Quantos itens a pasta tem, ou null se o provedor não souber dizer. */
+    fun countItems(folder: Uri): Int? = try {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getDocumentId(folder))
-        resolver.query(children, PROJECTION, null, null, null)?.use { it.count == 0 } ?: false
+        resolver.query(children, PROJECTION, null, null, null)?.use { it.count }
     } catch (e: Exception) {
-        false
+        null
     }
 
     /** Nome que o documento recebeu de verdade: o Android troca caracteres que o destino não aceita. */

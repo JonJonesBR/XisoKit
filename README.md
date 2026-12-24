@@ -8,6 +8,11 @@ Crie e gerencie imagens de disco do **Xbox original** direto no celular, sem pre
 
 O XisoKit transforma a pasta de um jogo numa imagem **XISO**, o formato usado por emuladores, ports e consoles modificados. Também converte imagens completas do disco, extrai arquivos e mostra as informações do jogo.
 
+<p align="center">
+  <img src="imagens/pasta-pt-BR.png" width="270" alt="Pasta de um jogo escolhida, com as informações do default.xbe e o botão Criar XISO">
+  <img src="imagens/imagem-pt-BR.png" width="270" alt="Imagem completa do disco aberta, com as opções de converter, extrair e verificar">
+</p>
+
 ## Recursos
 
 - 📁 **Pasta → XISO**: gera a imagem a partir da pasta de um jogo extraído.
@@ -16,7 +21,9 @@ O XisoKit transforma a pasta de um jogo numa imagem **XISO**, o formato usado po
 - 🔍 **Ver conteúdo**: lista arquivos e pastas da imagem, com busca por nome.
 - ✅ **Verificar integridade**: encontra arquivos truncados ou ilegíveis.
 - 🎮 **Informações do jogo**: nome, Title ID, região, versão e SHA-256 do `default.xbe`.
-- 🔒 **Conferência automática**: depois de gravar, o app confere se todos os arquivos estão na imagem, com o nome e o tamanho certos.
+- 🔒 **Conferência automática**: depois de gravar, o app confere se todos os arquivos estão na imagem, com o nome e o tamanho certos. Se quiser, ele também relê a XISO inteira e compara o conteúdo.
+- 🌙 **Funciona em segundo plano**: a tarefa continua com a tela apagada, com o progresso na notificação.
+- 🛡️ **Cuida dos seus arquivos**: confere o espaço antes de começar, não grava por cima do original e apaga o que ficou pela metade.
 - 🌐 **Três idiomas**: português, inglês e espanhol.
 
 ## Download
@@ -40,6 +47,12 @@ Uma ISO comum de PC usa o sistema de arquivos ISO 9660, que o Xbox não lê. A X
 
 **Funciona com qualquer jogo?**
 Sim, com qualquer jogo do Xbox original. Para o Burnout 3, o app também avisa se a cópia é compatível com o port [Takedawn](https://github.com/xenophobentx/takedawn).
+
+**Preciso deixar o app aberto?**
+Não. Dá para usar outros apps ou apagar a tela, e o resultado aparece numa notificação.
+
+**Por que a gravação falha no cartão de memória?**
+Cartões e pendrives em FAT32 não aceitam arquivos com mais de 4 GB. Salve na memória do aparelho ou use exFAT.
 
 **Por que não consigo escolher a pasta Download inteira?**
 É uma restrição do Android. Escolha a subpasta do jogo.
