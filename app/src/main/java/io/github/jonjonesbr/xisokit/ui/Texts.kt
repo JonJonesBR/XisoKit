@@ -1,6 +1,8 @@
 package io.github.jonjonesbr.xisokit.ui
 
 import android.content.res.Resources
+import android.system.ErrnoException
+import android.system.OsConstants
 import io.github.jonjonesbr.xisokit.R
 import io.github.jonjonesbr.xisokit.core.ImageLayout
 import io.github.jonjonesbr.xisokit.core.Problem
@@ -35,6 +37,9 @@ fun Resources.problemText(p: Problem): String {
         ProblemKind.CANNOT_WRITE_DESTINATION -> getString(R.string.problem_cannot_write)
         ProblemKind.CANNOT_CREATE -> getString(R.string.problem_cannot_create, arg(0))
         ProblemKind.UNKNOWN_SIZE -> getString(R.string.problem_unknown_size, arg(0))
+        ProblemKind.NO_SPACE -> getString(R.string.problem_no_space, formatBytes(arg(0).toLong()), formatBytes(arg(1).toLong()))
+        ProblemKind.FOLDER_NOT_EMPTY -> getString(R.string.problem_folder_not_empty, arg(0))
+        ProblemKind.IMAGE_INSIDE_FOLDER -> getString(R.string.problem_image_inside, arg(0))
     }
 }
 
@@ -45,6 +50,10 @@ fun Resources.errorText(t: Throwable): String {
         val more = if (t.problems.size > 8) "\n" + getString(R.string.and_more, t.problems.size - 8) else ""
         return if (t.problems.size == 1) lines.first()
         else getString(R.string.cannot_build) + "\n" + lines.joinToString("\n") { "• $it" } + more
+    }
+    when (generateSequence(t) { it.cause }.filterIsInstance<ErrnoException>().firstOrNull()?.errno) {
+        OsConstants.ENOSPC, OsConstants.EDQUOT -> return getString(R.string.error_disk_full)
+        OsConstants.EFBIG -> return getString(R.string.error_file_too_big)
     }
     if (t is EOFException) return getString(R.string.error_ended_early)
     return getString(R.string.error_generic, t.message ?: t.javaClass.simpleName)

@@ -69,9 +69,9 @@
     <string name="layout_xgd2">Imagen completa del disco (XGD2)</string>
     <string name="layout_xgd3">Imagen completa del disco (XGD3)</string>
     <plurals name="warnings_count">
-        <item quantity="one">%1$d aviso de nombre de archivo. No impide la creación.</item>
-        <item quantity="many">%1$d avisos de nombre de archivo. No impiden la creación.</item>
-        <item quantity="other">%1$d avisos de nombre de archivo. No impiden la creación.</item>
+        <item quantity="one">%1$d aviso. No impide la creación.</item>
+        <item quantity="many">%1$d avisos. No impiden la creación.</item>
+        <item quantity="other">%1$d avisos. No impiden la creación.</item>
     </plurals>
     <string name="show_warnings">Ver avisos</string>
     <string name="hide_warnings">Ocultar avisos</string>
@@ -134,6 +134,11 @@
         <item quantity="many">Extraído en la carpeta “%1$s”: %2$d archivos (%3$s).</item>
         <item quantity="other">Extraído en la carpeta “%1$s”: %2$d archivos (%3$s).</item>
     </plurals>
+    <plurals name="msg_renamed">
+        <item quantity="one">Android cambió el nombre de %1$d elemento, porque el original no se acepta aquí: %2$s. Es posible que el juego no lo encuentre.</item>
+        <item quantity="many">Android cambió el nombre de %1$d elementos, porque los originales no se aceptan aquí: %2$s. Es posible que el juego no los encuentre.</item>
+        <item quantity="other">Android cambió el nombre de %1$d elementos, porque los originales no se aceptan aquí: %2$s. Es posible que el juego no los encuentre.</item>
+    </plurals>
     <string name="extract_cancelled">Extracción cancelada. La carpeta parcial “%1$s” se eliminó.</string>
     <string name="extract_cancelled_kept">Extracción cancelada. No se pudo eliminar la carpeta parcial “%1$s”.</string>
     <string name="verify_cancelled">Verificación cancelada.</string>
@@ -164,9 +169,12 @@
     <string name="log_error">Error: %1$s</string>
     <string name="error_generic">Algo salió mal: %1$s</string>
     <string name="error_ended_early">La lectura terminó antes de lo esperado. El archivo puede estar incompleto.</string>
+    <string name="error_disk_full">Se acabó el espacio en el destino. El archivo incompleto no sirve.</string>
+    <string name="error_file_too_big">El destino no acepta archivos de este tamaño. Las tarjetas y memorias USB en FAT32 llegan a 4 GB: guarda en la memoria del dispositivo o usa exFAT.</string>
     <string name="need_folder">Elige la carpeta primero.</string>
     <string name="need_image">Abre una imagen primero.</string>
     <string name="need_other_output">Elige otro archivo: la imagen de origen no se puede sobrescribir.</string>
+    <string name="need_output_outside">Elige otro nombre: %1$s forma parte de la carpeta del juego y no se puede sobrescribir.</string>
     <string name="already_working">Ya hay una tarea en curso. Espera a que termine o cancélala primero.</string>
     <string name="problem_not_xbox">No es una imagen de Xbox: no tiene sistema de archivos XDVDFS. Una ISO común (ISO 9660) de PC no sirve.</string>
     <string name="problem_corrupt">La imagen está dañada o truncada (en %1$s).</string>
@@ -189,5 +197,8 @@
     <string name="problem_cannot_open">No se pudo abrir el archivo.</string>
     <string name="problem_cannot_write">No se pudo grabar en el destino elegido.</string>
     <string name="problem_cannot_create">No se pudo crear %1$s.</string>
+    <string name="problem_no_space">Falta espacio en el destino: se necesitan %1$s y hay %2$s libres. No se grabó nada.</string>
+    <string name="problem_folder_not_empty">La carpeta %1$s ya existe y tiene archivos. Elige otro lugar, para que nada se mezcle ni se borre.</string>
+    <string name="problem_image_inside">%1$s es una imagen de disco y también entrará en la XISO. Si no forma parte del juego, sácala de la carpeta.</string>
     <string name="problem_unknown_size">No se pudo averiguar el tamaño de %1$s.</string>
 </resources>

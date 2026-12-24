@@ -6,14 +6,21 @@ import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.OpenableColumns
+import android.system.ErrnoException
+import android.system.Os
 import io.github.jonjonesbr.xisokit.core.ChannelImageSource
 import io.github.jonjonesbr.xisokit.core.ImageSource
 import io.github.jonjonesbr.xisokit.core.ProblemKind
 import io.github.jonjonesbr.xisokit.core.XisoException
 import io.github.jonjonesbr.xisokit.core.XisoNode
+import io.github.jonjonesbr.xisokit.core.sameContent
+import java.io.FileDescriptor
 import java.io.InputStream
-import java.io.OutputStream
+import java.text.Normalizer
 import java.util.concurrent.CancellationException
+
+/** Um arquivo da pasta do jogo, para o app nunca gravar por cima dele. */
+class SourceFile(val uri: Uri, val name: String, val size: Long)
 
 class FolderScan(
     val name: String,
@@ -23,10 +30,14 @@ class FolderScan(
     val bytes: Long,
     val xbeUri: Uri?,
     val skippedHidden: Int,
+    val sources: List<SourceFile>,
 )
 
 /** Acesso a pastas e arquivos pelo seletor do Android (Storage Access Framework). */
-class SafStorage(private val resolver: ContentResolver) {
+class SafStorage(
+    private val resolver: ContentResolver,
+    private val freeBytes: (FileDescriptor) -> Long? = ::freeBytesOf,
+) {
 
     fun scanFolder(treeUri: Uri, isCancelled: () -> Boolean): FolderScan {
         val rootId = DocumentsContract.getTreeDocumentId(treeUri)
@@ -37,6 +48,7 @@ class SafStorage(private val resolver: ContentResolver) {
         var bytes = 0L
         var xbe: Uri? = null
         var hidden = 0
+        val sources = ArrayList<SourceFile>()
 
         fun walk(docId: String, node: XisoNode, depth: Int) {
             if (isCancelled()) throw CancellationException("Cancelled")
@@ -49,7 +61,8 @@ class SafStorage(private val resolver: ContentResolver) {
                 while (c.moveToNext()) {
                     if (isCancelled()) throw CancellationException("Cancelled")
                     val id = c.getString(0) ?: continue
-                    val childName = c.getString(1) ?: continue
+                    // Pastas copiadas de um Mac trazem o acento separado da letra, que o Xbox não representa.
+                    val childName = Normalizer.normalize(c.getString(1) ?: continue, Normalizer.Form.NFC)
                     if (childName.startsWith(".")) {
                         hidden++
                         continue
@@ -67,6 +80,7 @@ class SafStorage(private val resolver: ContentResolver) {
                         val realSize = if (size >= 0) size else lengthOf(uri)
                         if (realSize < 0) throw XisoException(ProblemKind.UNKNOWN_SIZE, childName)
                         node.children.add(XisoNode.file(childName, realSize) { openInput(uri) })
+                        sources.add(SourceFile(uri, childName, realSize))
                         files++
                         bytes += realSize
                         if (depth == 0 && childName.equals("default.xbe", ignoreCase = true)) xbe = uri
@@ -77,20 +91,43 @@ class SafStorage(private val resolver: ContentResolver) {
         }
 
         walk(rootId, root, 0)
-        return FolderScan(name, root, files, dirs, bytes, xbe, hidden)
+        return FolderScan(name, root, files, dirs, bytes, xbe, hidden, sources)
     }
 
     fun openInput(uri: Uri): InputStream =
         resolver.openInputStream(uri) ?: throw XisoException(ProblemKind.CANNOT_OPEN_FILE)
 
-    fun openOutput(uri: Uri): OutputStream {
-        val truncating = try {
-            resolver.openOutputStream(uri, "wt")
+    /**
+     * Recusa a gravação que não cabe, antes de mexer no destino. O arquivo que vai ser sobrescrito
+     * devolve o espaço dele. Sem como medir (nuvem, por exemplo), segue em frente.
+     */
+    fun requireSpace(uri: Uri, needed: Long) {
+        val free = try {
+            resolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                freeBytes(pfd.fileDescriptor)?.plus(pfd.statSize.coerceAtLeast(0))
+            }
         } catch (e: Exception) {
             null
-        }
-        return truncating ?: resolver.openOutputStream(uri, "w")
+        } ?: return
+        if (free < needed) throw XisoException(ProblemKind.NO_SPACE, "$needed", "$free")
+    }
+
+    /** Abre o destino para gravar do zero. Alguns provedores não conhecem o modo que já esvazia o arquivo. */
+    fun openOutput(uri: Uri): DocumentOutput {
+        val pfd = openForWriting(uri, "wt") ?: openForWriting(uri, "w")
             ?: throw XisoException(ProblemKind.CANNOT_WRITE_DESTINATION)
+        try {
+            return DocumentOutput(pfd)
+        } catch (e: Throwable) {
+            pfd.close()
+            throw e
+        }
+    }
+
+    private fun openForWriting(uri: Uri, mode: String): ParcelFileDescriptor? = try {
+        resolver.openFileDescriptor(uri, mode)
+    } catch (e: Exception) {
+        null
     }
 
     fun openImage(uri: Uri): ImageSource {
@@ -123,6 +160,52 @@ class SafStorage(private val resolver: ContentResolver) {
         a == b
     }
 
+    /**
+     * Diz se o destino é o próprio arquivo de origem. O mesmo arquivo tem URIs diferentes conforme o
+     * atalho do seletor (Downloads, Recentes, memória do aparelho), então o conteúdo também conta.
+     */
+    fun isSameFile(source: Uri, output: Uri): Boolean {
+        if (sameDocument(source, output)) return true
+        return try {
+            openImage(output).use { b -> b.length > 0 && openImage(source).use { a -> sameContent(a, b) } }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Arquivo da pasta do jogo que seria sobrescrito pelo destino escolhido, ou null. */
+    fun findOverwritten(sources: List<SourceFile>, output: Uri): SourceFile? {
+        sources.firstOrNull { sameDocument(it.uri, output) }?.let { return it }
+        val size = sizeOf(output)
+        if (size <= 0) return null
+        return sources.firstOrNull { it.size == size && isSameFile(it.uri, output) }
+    }
+
+    /** Tamanho real do documento, ou -1 se não der para saber. */
+    private fun sizeOf(uri: Uri): Long = try {
+        resolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
+    } catch (e: Exception) {
+        -1L
+    }
+
+    /** True só quando dá para ter certeza de que o arquivo está vazio. */
+    fun isEmptyFile(uri: Uri): Boolean = sizeOf(uri) == 0L
+
+    /** True só quando dá para ter certeza de que a pasta está vazia. */
+    fun isEmptyFolder(folder: Uri): Boolean = try {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getDocumentId(folder))
+        resolver.query(children, PROJECTION, null, null, null)?.use { it.count == 0 } ?: false
+    } catch (e: Exception) {
+        false
+    }
+
+    /** Nome que o documento recebeu de verdade: o Android troca caracteres que o destino não aceita. */
+    fun createdName(uri: Uri, requested: String): String {
+        // Na maioria dos provedores o id termina com o nome; isso evita uma consulta por arquivo.
+        if (DocumentsContract.getDocumentId(uri).endsWith("/$requested")) return requested
+        return displayName(uri) ?: requested
+    }
+
     fun displayName(uri: Uri): String? = try {
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
@@ -151,6 +234,14 @@ class SafStorage(private val resolver: ContentResolver) {
             ?: throw XisoException(ProblemKind.CANNOT_CREATE, name)
 
     companion object {
+        /** Espaço livre onde o arquivo está, ou null se o provedor não for um disco de verdade. */
+        fun freeBytesOf(fd: FileDescriptor): Long? = try {
+            val stat = Os.fstatvfs(fd)
+            if (stat.f_blocks > 0) stat.f_bavail * stat.f_frsize else null
+        } catch (e: ErrnoException) {
+            null
+        }
+
         private val PROJECTION = arrayOf(
             Document.COLUMN_DOCUMENT_ID,
             Document.COLUMN_DISPLAY_NAME,
