@@ -31,15 +31,23 @@ class RecreatedScreenTest {
         disk.file("jogo/default.xbe").writeBytes(ByteArray(5000))
         for (i in 0 until 40) disk.file("jogo/media/faixa_$i.wma").writeBytes(ByteArray(3000))
         original = app.jobs
-        app.jobs = DiscJobs(
-            app,
-            SafStorage(disk.resolver),
-            Leftovers(app.getSharedPreferences("teste", Context.MODE_PRIVATE)),
-            app.getSharedPreferences("teste-ajustes", Context.MODE_PRIVATE),
-            CoroutineScope(SupervisorJob() + Dispatchers.Default),
-        )
+        // A imagem é feita por fora: na tela só entra ela, e os botões aparecem sem precisar rolar.
+        val maker = newJobs()
+        maker.selectFolder(disk.treeOf("jogo"))
+        Screen.waitFor("a pasta lida") { !maker.state.value.working }
+        maker.createFromFolder(disk.newOutput("jogo.iso"))
+        Screen.waitFor("a imagem pronta") { !maker.state.value.working }
+        app.jobs = newJobs()
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
+
+    private fun newJobs() = DiscJobs(
+        app,
+        SafStorage(disk.resolver),
+        Leftovers(app.getSharedPreferences("teste", Context.MODE_PRIVATE)),
+        app.getSharedPreferences("teste-ajustes", Context.MODE_PRIVATE),
+        CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    )
 
     @After
     fun tearDown() {
@@ -55,10 +63,7 @@ class RecreatedScreenTest {
 
     @Test
     fun contentsAndFilterSurviveRotation() {
-        run { app.jobs.selectFolder(disk.treeOf("jogo")) }
-        val output = disk.newOutput("jogo.iso")
-        run { app.jobs.createFromFolder(output) }
-        run { app.jobs.selectImage(output) }
+        run { app.jobs.selectImage(disk.uri("jogo.iso")) }
         Screen.tap(app.getString(R.string.view_contents))
         Screen.type("faixa_7")
         Screen.waitFor("a lista filtrada") { Screen.shows("/media/faixa_7.wma") && !Screen.shows("faixa_12.wma") }
