@@ -105,7 +105,9 @@ class ReadmeShotsTest {
         Thread.sleep(700)
         val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: return
         val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        // Metade do tamanho: nítido no README e leve no repositório.
+        val small = Bitmap.createScaledBitmap(shot.copy(Bitmap.Config.ARGB_8888, false), shot.width / 2, shot.height / 2, true)
         File(dir).mkdirs()
-        File(dir, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(dir, "$name.png").outputStream().use { small.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }
