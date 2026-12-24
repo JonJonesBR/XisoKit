@@ -126,6 +126,8 @@
         <item quantity="many">Atención: %1$d de %2$d archivos faltan, tienen el tamaño equivocado o pasan del final de la imagen.</item>
         <item quantity="other">Atención: %1$d de %2$d archivos faltan, tienen el tamaño equivocado o pasan del final de la imagen.</item>
     </plurals>
+    <string name="check_wrong_size">Atención: la imagen quedó con %1$s, pero debería tener %2$s. Vuelve a crearla.</string>
+    <string name="check_cancelled">No se comprobó, porque cancelaste la comprobación.</string>
     <string name="check_failed">No se pudo comprobar la imagen: %1$s</string>
     <plurals name="msg_extracted">
         <item quantity="one">Extraído en la carpeta “%1$s”: %2$d archivo (%3$s).</item>
@@ -161,12 +163,18 @@
     <string name="log_done">%1$s: terminado en %2$s.</string>
     <string name="log_error">Error: %1$s</string>
     <string name="error_generic">Algo salió mal: %1$s</string>
+    <string name="error_ended_early">La lectura terminó antes de lo esperado. El archivo puede estar incompleto.</string>
     <string name="need_folder">Elige la carpeta primero.</string>
     <string name="need_image">Abre una imagen primero.</string>
     <string name="need_other_output">Elige otro archivo: la imagen de origen no se puede sobrescribir.</string>
     <string name="already_working">Ya hay una tarea en curso. Espera a que termine o cancélala primero.</string>
     <string name="problem_not_xbox">No es una imagen de Xbox: no tiene sistema de archivos XDVDFS. Una ISO común (ISO 9660) de PC no sirve.</string>
     <string name="problem_corrupt">La imagen está dañada o truncada (en %1$s).</string>
+    <plurals name="problem_incomplete">
+        <item quantity="one">Imagen incompleta: falta el contenido de %1$d archivo (%2$s). La copia de la imagen se cortó.</item>
+        <item quantity="many">Imagen incompleta: falta el contenido de %1$d archivos (el primero es %2$s). La copia de la imagen se cortó.</item>
+        <item quantity="other">Imagen incompleta: falta el contenido de %1$d archivos (el primero es %2$s). La copia de la imagen se cortó.</item>
+    </plurals>
     <string name="problem_duplicate">%1$s y %2$s tienen el mismo nombre para Xbox, que no distingue mayúsculas.</string>
     <string name="problem_too_large">%1$s tiene más de 4 GB, el límite del formato de Xbox.</string>
     <string name="problem_invalid_chars">%1$s tiene caracteres que Xbox no acepta. Cámbiale el nombre.</string>

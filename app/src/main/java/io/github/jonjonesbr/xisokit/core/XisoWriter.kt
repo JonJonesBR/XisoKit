@@ -6,6 +6,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.charset.CodingErrorAction
 import java.util.concurrent.CancellationException
+import java.util.zip.CRC32
 
 /** Árvore de entrada para gravar uma XISO: venha de uma pasta ou de outra imagem. */
 class XisoNode private constructor(
@@ -16,7 +17,29 @@ class XisoNode private constructor(
 ) {
     val children: MutableList<XisoNode> = ArrayList()
 
+    /** Arquivo desta pasta (sem olhar as subpastas), sem diferenciar maiúsculas. */
+    fun findFile(name: String): XisoNode? =
+        children.firstOrNull { !it.isDirectory && it.name.equals(name, ignoreCase = true) }
+
+    /**
+     * Subpasta onde está o default.xbe, quando ele não está nesta pasta. Devolve o caminho e a
+     * subpasta, ou null se não achar ou se houver mais de uma no mesmo nível.
+     */
+    fun findGameFolder(maxDepth: Int = 4): Pair<String, XisoNode>? {
+        if (findFile(GAME_EXECUTABLE) != null) return null
+        var level = listOf("" to this)
+        repeat(maxDepth) {
+            level = level.flatMap { (path, node) ->
+                node.children.filter { it.isDirectory }.map { (if (path.isEmpty()) it.name else "$path/${it.name}") to it }
+            }
+            val found = level.filter { it.second.findFile(GAME_EXECUTABLE) != null }
+            if (found.isNotEmpty()) return found.singleOrNull()
+        }
+        return null
+    }
+
     companion object {
+        const val GAME_EXECUTABLE = "default.xbe"
         fun directory(name: String) = XisoNode(name, true, 0, null)
         fun file(name: String, size: Long, open: () -> InputStream) = XisoNode(name, false, size, open)
     }
@@ -142,7 +165,7 @@ object XisoWriter {
             for (e in preorder) {
                 val len = Xdvdfs.align4(Xdvdfs.ENTRY_HEADER + e.nameBytes.size).toLong()
                 if (Xdvdfs.sectors(size + len) > Xdvdfs.sectors(size)) size = Xdvdfs.alignSector(size)
-                if (size / 4 > 0xFFFF) {
+                if (size / 4 >= Xdvdfs.PAD_OFFSET) {
                     errors.add(problem(ProblemKind.TOO_MANY_ENTRIES, path.ifEmpty { "/" }))
                     break
                 }
@@ -184,8 +207,11 @@ object XisoWriter {
         return XisoPlan(rootDir, total, files, dirs, bytes, warnings)
     }
 
-    /** Grava a XISO em sequência (serve para documentos do Android, que não aceitam seek). */
-    fun write(plan: XisoPlan, output: OutputStream, listener: Listener) {
+    /**
+     * Grava a XISO em sequência (serve para documentos do Android, que não aceitam seek).
+     * Devolve o CRC-32 de tudo o que foi gravado.
+     */
+    fun write(plan: XisoPlan, output: OutputStream, listener: Listener): Long {
         val out = Counter(BufferedOutputStream(output, 1 shl 20))
         val total = plan.dataBytes
         var done = 0L
@@ -229,6 +255,7 @@ object XisoWriter {
         out.zeros(plan.imageSize - out.count)
         out.flush()
         listener.onProgress(done, total, "")
+        return out.crc.value
     }
 
     private fun expect(out: Counter, sector: Long) {
@@ -315,11 +342,14 @@ object XisoWriter {
     private class Counter(private val out: OutputStream) {
         var count = 0L
             private set
+        val crc = CRC32()
         private val zero = ByteArray(64 * 1024)
         private val pad = ByteArray(SECTOR) { Xdvdfs.PAD }
 
         fun write(b: ByteArray, off: Int = 0, len: Int = b.size) {
-            out.write(b, off, len); count += len
+            out.write(b, off, len)
+            crc.update(b, off, len)
+            count += len
         }
 
         fun zeros(n: Long) {

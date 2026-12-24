@@ -61,6 +61,7 @@ data class ImageInfo(
     val optimizedSize: Long?,
     val xbe: XbeReport?,
     val entries: List<XisoEntry>,
+    val incomplete: Problem?,
 ) {
     val isFullDisc: Boolean get() = layout != ImageLayout.XISO
 }
@@ -93,7 +94,7 @@ private class UserCancel(val text: String) : CancellationException(text)
 private class UserError(val text: String) : Exception(text)
 
 /** Resultado da conferência automática depois de gravar a imagem. */
-private enum class CheckStatus { OK, MISMATCH, FAILED }
+private enum class CheckStatus { OK, MISMATCH, FAILED, CANCELLED }
 private data class CheckResult(val status: CheckStatus, val text: String)
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -165,7 +166,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val check = verifyWritten(output, plan)
         message(
             str(R.string.msg_xiso_created, name, formatBytes(plan.imageSize), check.text),
-            isError = check.status != CheckStatus.OK,
+            isError = check.status == CheckStatus.MISMATCH || check.status == CheckStatus.FAILED,
         )
     }
 
@@ -195,13 +196,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: XisoException) {
                 null
             }
+            val incomplete = try {
+                img.requireComplete(all)
+                null
+            } catch (e: XisoException) {
+                e.problems.first()
+            }
             val name = storage.displayName(uri) ?: "image.iso"
             imageUri = uri
             _state.update {
                 it.copy(
                     image = ImageInfo(
                         name, src.length, img.layout, files.size, all.size - files.size,
-                        files.sumOf { f -> f.size }, optimized, xbe, all,
+                        files.sumOf { f -> f.size }, optimized, xbe, all, incomplete,
                     ),
                 )
             }
@@ -215,13 +222,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         storage.openImage(uri).use { src ->
             val img = XisoImage.open(src)
             val root = img.readTree { cancelRequested }
+            img.requireComplete(XisoImage.flatten(root))
             val plan = XisoWriter.plan(img.toNode(root, isCancelled = { cancelRequested }), isCancelled = { cancelRequested })
             val name = storage.displayName(output) ?: "image.iso"
             writeImage(plan, output, str(R.string.job_generating, name))
             val check = verifyWritten(output, plan)
             message(
                 str(R.string.msg_xiso_optimized, name, formatBytes(plan.imageSize), check.text),
-                isError = check.status != CheckStatus.OK,
+                isError = check.status == CheckStatus.MISMATCH || check.status == CheckStatus.FAILED,
             )
         }
     }
@@ -232,6 +240,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val img = XisoImage.open(src)
             val root = img.readTree { cancelRequested }
             val all = XisoImage.flatten(root)
+            img.requireComplete(all)
             val fileCount = all.count { !it.isDirectory }
             val total = all.filter { !it.isDirectory }.sumOf { it.size }
             val baseName = (storage.displayName(uri) ?: "game").substringBeforeLast('.').ifEmpty { "game" }
@@ -315,7 +324,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                 } catch (e: IOException) {
-                    problems.add(str(R.string.verify_read_error, entry.path, e.message ?: e.javaClass.simpleName))
+                    problems.add(str(R.string.verify_read_error, entry.path, res.errorText(e)))
                 }
             }
             if (problems.isEmpty()) {
@@ -416,15 +425,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val img = XisoImage.open(src)
                 // Confere nome, tamanho e se cada arquivo cabe na imagem, não só a quantidade.
                 val bad = plan.mismatches(img) { cancelRequested }
-                if (bad.isEmpty()) {
+                if (src.length != plan.imageSize) {
+                    CheckResult(CheckStatus.MISMATCH, str(R.string.check_wrong_size, formatBytes(src.length), formatBytes(plan.imageSize)))
+                } else if (bad.isEmpty()) {
                     CheckResult(CheckStatus.OK, plural(R.plurals.check_ok, plan.fileCount, plan.fileCount))
                 } else {
                     CheckResult(CheckStatus.MISMATCH, plural(R.plurals.check_mismatch, plan.fileCount, bad.size, plan.fileCount))
                 }
             }
         } catch (e: CancellationException) {
-            // Deixa o cancelamento chegar ao runTask; não pode cair no catch (Exception) abaixo.
-            throw e
+            // A imagem já está pronta: cancelar aqui só dispensa a conferência.
+            CheckResult(CheckStatus.CANCELLED, str(R.string.check_cancelled))
         } catch (e: Exception) {
             CheckResult(CheckStatus.FAILED, str(R.string.check_failed, res.errorText(e)))
         }

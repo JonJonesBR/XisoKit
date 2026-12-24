@@ -2,6 +2,7 @@ package io.github.jonjonesbr.xisokit.core
 
 import java.io.InputStream
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.concurrent.CancellationException
 
 /** Dados lidos do cabeçalho do executável do Xbox (default.xbe). */
@@ -16,9 +17,9 @@ data class XbeInfo(
         get() {
             val a = ((titleId shr 24) and 0xFF).toInt()
             val b = ((titleId shr 16) and 0xFF).toInt()
-            val hex = "%08X".format(titleId)
+            val hex = "%08X".format(Locale.ROOT, titleId)
             return if (a in 0x20..0x7E && b in 0x20..0x7E) {
-                "%c%c-%03d (%s)".format(a.toChar(), b.toChar(), titleId and 0xFFFF, hex)
+                "%c%c-%03d (%s)".format(Locale.ROOT, a.toChar(), b.toChar(), titleId and 0xFFFF, hex)
             } else hex
         }
 
@@ -77,7 +78,7 @@ data class XbeInfo(
                 }
             }
             val info = parse(head.copyOf(headLen))
-            val hex = md.digest().joinToString("") { "%02x".format(it) }
+            val hex = md.digest().joinToString("") { "%02x".format(Locale.ROOT, it) }
             return info to hex
         }
     }

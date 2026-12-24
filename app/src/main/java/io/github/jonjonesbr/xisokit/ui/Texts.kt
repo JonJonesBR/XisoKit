@@ -8,6 +8,7 @@ import io.github.jonjonesbr.xisokit.core.ProblemKind
 import io.github.jonjonesbr.xisokit.core.Takedawn
 import io.github.jonjonesbr.xisokit.core.XbeInfo
 import io.github.jonjonesbr.xisokit.core.XisoException
+import java.io.EOFException
 
 /** Traduz os códigos do núcleo para o idioma do app. */
 fun Resources.problemText(p: Problem): String {
@@ -15,6 +16,10 @@ fun Resources.problemText(p: Problem): String {
     return when (p.kind) {
         ProblemKind.NOT_XBOX_IMAGE -> getString(R.string.problem_not_xbox)
         ProblemKind.CORRUPT_IMAGE -> getString(R.string.problem_corrupt, arg(0))
+        ProblemKind.INCOMPLETE_IMAGE -> {
+            val count = arg(0).toIntOrNull() ?: 1
+            getQuantityString(R.plurals.problem_incomplete, count, count, arg(1))
+        }
         ProblemKind.DUPLICATE_NAME -> getString(R.string.problem_duplicate, arg(0), arg(1))
         ProblemKind.FILE_TOO_LARGE -> getString(R.string.problem_too_large, arg(0))
         ProblemKind.INVALID_CHARACTERS -> getString(R.string.problem_invalid_chars, arg(0))
@@ -41,6 +46,7 @@ fun Resources.errorText(t: Throwable): String {
         return if (t.problems.size == 1) lines.first()
         else getString(R.string.cannot_build) + "\n" + lines.joinToString("\n") { "• $it" } + more
     }
+    if (t is EOFException) return getString(R.string.error_ended_early)
     return getString(R.string.error_generic, t.message ?: t.javaClass.simpleName)
 }
 
